@@ -1,0 +1,32 @@
+{
+  "name": "fixit-finance",
+  "version": "1.0.0",
+  "scripts": {
+    "check": "tsc -p .",
+    "test": "vitest run",
+    "build": "vite build",
+    "build:demo": "vite build --config vite.demo.config.ts",
+    "dev": "vite build && wrangler d1 migrations apply fixit-finance --local && wrangler dev",
+    "deploy": "npm run check && npm test && vite build && wrangler d1 migrations apply fixit-finance --remote && wrangler deploy"
+  },
+  "dependencies": {
+    "hono": "^5.0.4"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^26.6.12",
+    "@types/sql.js": "^1.16.1",
+    "preact": "^11.3.0",
+    "sql.js": "^1.17.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.176.2"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  }
+}

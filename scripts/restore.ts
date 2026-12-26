@@ -1,0 +1,26 @@
+// Turns a backup JSON into SQL for an EMPTY database (run the migrations first).
+//   node scripts/restore.ts backup.json > restore.sql
+//   npx wrangler d1 execute fixit-finance --remote --file restore.sql
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+
+const TABLES = ['counters', 'clients', 'repairs', 'repair_events', 'cash_sessions', 'payments', 'cash_movements', 'audit_logs'];
+const quote = (v: unknown) => (v === null ? 'NULL' : typeof v === 'number' ? String(v) : `'${String(v).replaceAll("'", "''")}'`);
+const ident = (s: string) => {
+  if (!/^[a-z_]+$/.test(s)) throw new Error(`Colonne invalide: ${s}`);
+  return s;
+};
+
+export function toSql(backup: { app?: string; schema?: number; tables: Record<string, Record<string, unknown>[]> }): string[] {
+  if (backup?.app !== 'fixit-finance' || backup.schema !== 1) throw new Error('Ce fichier n\'est pas une sauvegarde Fix\'it Finance');
+  return TABLES.flatMap((t) =>
+    (backup.tables[t] ?? []).map((row) => {
+      const cols = Object.keys(row);
+      return `INSERT INTO ${t} (${cols.map(ident).join(', ')}) VALUES (${cols.map((c) => quote(row[c])).join(', ')});`;
+    }),
+  );
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  process.stdout.write(toSql(JSON.parse(readFileSync(process.argv[2]!, 'utf8'))).join('\n') + '\n');
+}

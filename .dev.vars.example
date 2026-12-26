@@ -1,0 +1,7 @@
+# Copy to .dev.vars for local dev. In production use: npx wrangler secret put NAME
+# SETUP_TOKEN: needed once to create the owner account.
+# APP_SECRET: mixed into password/PIN hashes. Changing it invalidates both.
+# BACKUP_TOKEN: used by the nightly backup script on the shop PC. Read-only export.
+SETUP_TOKEN=dev-setup-token
+APP_SECRET=dev-app-secret-change-me
+BACKUP_TOKEN=dev-backup-token-change-me
