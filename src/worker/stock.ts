@@ -77,6 +77,20 @@ export const stock = new Hono<{ Bindings: Env }>()
     return c.json(results);
   })
 
+  .get('/stock/suppliers', async (c) => {
+    const q = (c.req.query('q') ?? '').trim();
+
+    const { results } = await c.env.DB.prepare(`
+      SELECT * FROM suppliers
+      WHERE deleted_at IS NULL
+        AND (name LIKE ? ESCAPE '\\' OR phone LIKE ?)
+      ORDER BY name
+      LIMIT 200
+    `).bind(like(q), like(q)).all();
+
+    return c.json(results);
+  })
+
   .post('/stock/suppliers', async (c) => {
     const db = c.env.DB;
     const b = await readJson(c.req.raw);
@@ -590,7 +604,7 @@ const purchasedAt = dateOnly(b, 'purchased_at', 'Date achat') ?? now().slice(0, 
     const cash = paid > 0
       ? await db.prepare(`
           SELECT id FROM cash_sessions
-          WHERE status = 'open'
+          WHERE closed_at IS NULL
           ORDER BY opened_at DESC
           LIMIT 1
         `).first<{ id: string }>()
@@ -726,7 +740,7 @@ const purchasedAt = dateOnly(b, 'purchased_at', 'Date achat') ?? now().slice(0, 
       statements.push(
         db.prepare(`
           INSERT INTO cash_movements (
-            id, session_id, direction, kind,
+            id, cash_session_id, direction, kind,
             amount, label, created_at
           )
           VALUES (?, ?, 'in', 'payment', ?, ?, ?)

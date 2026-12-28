@@ -16,6 +16,23 @@ export function useRoute(): string {
   return r || 'accueil';
 }
 
+// ---- Theme (Light / Dark shadcn-admin)
+export function useTheme() {
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      return localStorage.getItem('fixit-theme') === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem('fixit-theme', theme); } catch { /* ignore */ }
+  }, [theme]);
+  const toggle = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
+  return { theme, setTheme, toggle };
+}
+
 // ---- Data
 /** Reloads when the path changes and when the app comes back to the front, so phone and PC stay in step. */
 export function useLoad<T>(path: string | null) {
@@ -67,48 +84,123 @@ export const ErrorText = ({ children }: { children?: ComponentChildren }) => chi
 export function Field(p: { id: string; label: string; hint?: string; children: ComponentChildren; wide?: boolean }) {
   return <div class={p.wide ? 'field wide' : 'field'}><label for={p.id}>{p.label}</label>{p.children}{p.hint && <small>{p.hint}</small>}</div>;
 }
-export function Text(p: { id: string; label: string; value: string; on: (v: string) => void; hint?: string; wide?: boolean; area?: boolean; type?: 'text' | 'password' | 'tel' | 'date'; required?: boolean; list?: string[]; mode?: 'numeric' | 'tel'; max?: number; auto?: string }) {
+export function Text(p: {
+  id: string; label: string; value: string; on: (v: string) => void; hint?: string; wide?: boolean;
+  area?: boolean; type?: 'text' | 'password' | 'tel' | 'date' | 'email' | 'number'; required?: boolean;
+  list?: string[]; mode?: 'numeric' | 'tel'; max?: number; auto?: string; placeholder?: string; min?: number;
+}) {
   const props = {
-    id: p.id, value: p.value, required: p.required, maxLength: p.max, inputMode: p.mode, autocomplete: p.auto ?? 'off',
+    id: p.id, value: p.value, required: p.required, maxLength: p.max, inputMode: p.mode,
+    autocomplete: p.auto ?? 'off', placeholder: p.placeholder, min: p.min,
     onInput: (e: Event) => p.on((e.currentTarget as HTMLInputElement).value),
   };
   return (
     <Field id={p.id} label={p.label} hint={p.hint} wide={p.wide}>
-      {p.area ? <textarea {...props} rows={2} /> : <input {...props} {...({ type: p.type ?? 'text', list: p.list && `${p.id}-list` } as { type: 'text' })} />}
+      {p.area
+        ? <textarea {...props} rows={2} />
+        : <input {...props} {...({ type: p.type ?? 'text', list: p.list && `${p.id}-list` } as { type: 'text' })} />}
       {p.list && <datalist id={p.id + '-list'}>{p.list.map((x) => <option key={x} value={x} />)}</datalist>}
     </Field>
   );
 }
-export function Money(p: { id: string; label: string; value: string; on: (v: string) => void; hint?: string; required?: boolean }) {
+export function Select(p: {
+  id: string; label: string; value: string; on: (v: string) => void;
+  options: { value: string; label: string }[]; hint?: string; wide?: boolean; required?: boolean;
+}) {
+  return (
+    <Field id={p.id} label={p.label} hint={p.hint} wide={p.wide}>
+      <select id={p.id} value={p.value} required={p.required} onChange={(e) => p.on(e.currentTarget.value)}>
+        {p.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    </Field>
+  );
+}
+export function Money(p: { id: string; label: string; value: string; on: (v: string) => void; hint?: string; required?: boolean; wide?: boolean }) {
   const bad = p.value.trim() !== '' && parseDt(p.value) === null;
   return (
-    <Field id={p.id} label={p.label} hint={bad ? 'Montant invalide, exemple : 35 ou 35,500' : p.hint}>
+    <Field id={p.id} label={p.label} hint={bad ? 'Montant invalide, exemple : 35 ou 35,500' : p.hint} wide={p.wide}>
       <span class="money"><input id={p.id} inputMode="decimal" autocomplete="off" value={p.value} required={p.required} aria-invalid={bad}
         onInput={(e) => p.on(e.currentTarget.value)} placeholder="0" /><i>DT</i></span>
     </Field>
   );
 }
-export function Dialog(p: { title: string; onClose: () => void; children: ComponentChildren }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { ref.current?.showModal(); }, []);
+
+/**
+ * shadcn-style Modal Dialog.
+ * Stays inside the app shell DOM (not top-layer showModal) so screen locking cleanly hides
+ * the shell without discarding half-filled form inputs.
+ */
+export function Dialog(p: {
+  title: string;
+  description?: string;
+  size?: 'sm' | 'md' | 'lg';
+  onClose: () => void;
+  children: ComponentChildren;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') p.onClose(); };
+    addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      removeEventListener('keydown', onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [p.onClose]);
+
+  const sizeClass = p.size === 'lg' ? ' modal-lg' : p.size === 'sm' ? ' modal-sm' : '';
   return (
-    <dialog ref={ref} aria-label={p.title} onCancel={(e) => { e.preventDefault(); p.onClose(); }}>
-      <header><h2>{p.title}</h2><button type="button" class="ghost" onClick={p.onClose} aria-label="Fermer"><Icon n="close" /></button></header>
-      {p.children}
-    </dialog>
+    <div class="modal-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) p.onClose(); }}>
+      <dialog open class={`modal-dialog${sizeClass}`} role="dialog" aria-modal="true" aria-label={p.title}>
+        <header>
+          <div>
+            <h2>{p.title}</h2>
+            {p.description && <p>{p.description}</p>}
+          </div>
+          <button type="button" class="subtle icon-btn sm" onClick={p.onClose} aria-label="Fermer">
+            <Icon n="close" />
+          </button>
+        </header>
+        <div class="modal-body">
+          {p.children}
+        </div>
+      </dialog>
+    </div>
   );
 }
 
 const PATHS = {
-  home: 'M3 11 12 4l9 7M5.5 9.5V20h13V9.5M10 20v-6h4v6',
-  wrench: 'M14.5 6.5a4 4 0 0 1 5-3.9l-2.4 2.4.4 2.1 2.1.4L22 5.1a4 4 0 0 1-5.4 4.8L7.4 19.1a2 2 0 0 1-2.9-2.9l9.2-9.2a4 4 0 0 1 .8-.5Z',
-  people: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2.5 20c.4-3.6 3-5.5 6.5-5.5s6.1 1.9 6.5 5.5M16 4.4a3.5 3.5 0 0 1 0 6.2M18.5 14.9c1.8.8 2.8 2.5 3 5.1',
-  cash: 'M3 7h18v11H3zM12 15a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM6 10.5v.01M18 14.5v.01',
+  home: 'M3 10.5 12 3l9 7.5M5 9.5V20h14V9.5M9.5 20v-6h5v6',
+  wrench: 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z',
+  people: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
+  cash: 'M2 7h20v11H2zM12 15a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM6 10.5v.01M18 14.5v.01',
+  box: 'M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16ZM3.3 7l8.7 5 8.7-5M12 22V12',
+  truck: 'M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2M15 18H9M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14M17 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM7 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z',
+  bag: 'M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4ZM3 6h18M16 10a4 4 0 0 1-8 0',
+  receipt: 'M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1ZM8 7h8M8 11h8M8 15h5',
   plus: 'M12 5v14M5 12h14',
-  close: 'M6 6l12 12M18 6 6 18',
-  back: 'M15 5l-7 7 7 7',
-  print: 'M7 9V4h10v5M7 17H4v-7h16v7h-3M7 14h10v6H7z',
-  gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z',
-  lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
+  close: 'M18 6 6 18M6 6l12 12',
+  back: 'M15 18l-6-6 6-6',
+  print: 'M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z',
+  gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z',
+  lock: 'M5 11h14v10H5zM7.5 11V7.5a4.5 4.5 0 0 1 9 0V11',
+  logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
+  sun: 'M12 4V2M12 22v-2M4.93 4.93 3.51 3.51M20.49 20.49l-1.42-1.42M4 12H2M22 12h-2M4.93 19.07l-1.42 1.42M20.49 3.51l-1.42 1.42M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
+  moon: 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z',
+  menu: 'M4 6h16M4 12h16M4 18h16',
+  panel: 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM9 3v18',
+  search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM21 21l-4.35-4.35',
+  edit: 'M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4Z',
+  trash: 'M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6',
+  alert: 'M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0ZM12 9v4M12 17h.01',
+  download: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3',
+  wallet: 'M21 12V7H5a2 2 0 0 1 0-4h14v4M3 5v14a2 2 0 0 0 2 2h16v-5M18 12a2 2 0 0 0 0 4h4v-4Z',
+  trendingUp: 'M22 7 13.5 15.5 8.5 10.5 2 17M16 7h6v6',
+  trendingDown: 'M22 17 13.5 8.5 8.5 13.5 2 7M16 17h6v-6',
+  clock: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 6v6l4 2',
+  check: 'M20 6 9 17l-5-5',
 };
-export const Icon = ({ n }: { n: keyof typeof PATHS }) => <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[n]} /></svg>;
+export type IconName = keyof typeof PATHS;
+export const Icon = ({ n }: { n: IconName }) => (
+  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[n]} /></svg>
+);
