@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { del, post, put, type Client } from '../api';
 import { date, dt, dtInput, parseDt, tel, today } from '../format';
 import { Dialog, ErrorText, Icon, Money, Select, Text, useDebounced, useLoad, useSave } from '../ui';
@@ -669,7 +669,17 @@ function ProductFormModal({
     description: product?.description ?? '',
   });
   const save = useSave();
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [mobileCameraAvailable, setMobileCameraAvailable] = useState(false);
   const set = (k: keyof typeof f) => (v: string) => setF((o) => ({ ...o, [k]: v }));
+
+  useEffect(() => {
+    const media = window.matchMedia('(pointer: coarse) and (max-width: 900px)');
+    const update = () => setMobileCameraAvailable(media.matches);
+    update();
+    media.addEventListener?.('change', update);
+    return () => media.removeEventListener?.('change', update);
+  }, []);
 
   const moneyVal = (label: string, v: string) => {
     const n = v.trim() ? parseDt(v) : 0;
@@ -722,6 +732,11 @@ function ProductFormModal({
             <Text id="p-sku" label="Code SKU" value={f.sku} on={set('sku')} required max={60} />
           )}
           <Text id="p-barcode" label="Code-barres (facultatif)" value={f.barcode} on={set('barcode')} max={100} />
+          {mobileCameraAvailable && (
+            <button type="button" class="outline sm" onClick={() => setScannerOpen(true)}>
+              <Icon n="scan" />Scanner avec le téléphone
+            </button>
+          )}
           <Money id="p-buy" label="Prix d’achat" value={f.purchase_price} on={set('purchase_price')} />
           <Money id="p-sell" label="Prix de vente" value={f.sale_price} on={set('sale_price')} />
           <Text id="p-min" label="Stock minimum d’alerte" type="number" mode="numeric" min={0} value={f.stock_min} on={set('stock_min')} />
@@ -733,6 +748,111 @@ function ProductFormModal({
           <button type="submit" disabled={save.busy}>Enregistrer</button>
         </div>
       </form>
+      {scannerOpen && (
+        <BarcodeScanner
+          onClose={() => setScannerOpen(false)}
+          onDetected={(value) => {
+            set('barcode')(value);
+            setScannerOpen(false);
+          }}
+        />
+      )}
+    </Dialog>
+  );
+}
+
+type BarcodeDetectorResult = { rawValue: string };
+type BarcodeDetectorLike = {
+  detect: (source: HTMLVideoElement) => Promise<BarcodeDetectorResult[]>;
+};
+type BarcodeDetectorConstructor = new (options?: { formats?: string[] }) => BarcodeDetectorLike;
+
+function BarcodeScanner({ onClose, onDetected }: { onClose: () => void; onDetected: (value: string) => void }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const detected = useRef(onDetected);
+  const [message, setMessage] = useState('Préparation de la caméra…');
+
+  detected.current = onDetected;
+
+  useEffect(() => {
+    let stopped = false;
+    let frame = 0;
+    let stream: MediaStream | null = null;
+
+    const start = async () => {
+      const Detector = (window as Window & { BarcodeDetector?: BarcodeDetectorConstructor }).BarcodeDetector;
+      if (!Detector) {
+        setMessage('Le scan caméra n’est pas pris en charge par ce navigateur. Saisissez le code-barres manuellement.');
+        return;
+      }
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setMessage('Caméra indisponible. Ouvrez Fix’it en HTTPS ou saisissez le code manuellement.');
+        return;
+      }
+
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: { facingMode: { ideal: 'environment' } },
+        });
+        if (stopped) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        const element = video.current;
+        if (!element) throw new Error('Caméra introuvable');
+        element.srcObject = stream;
+        await element.play();
+        const detector = new Detector({
+          formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code', 'itf'],
+        });
+        setMessage('Placez le code-barres dans le cadre.');
+        const scan = async () => {
+          if (stopped) return;
+          try {
+            if (element.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+              const results = await detector.detect(element);
+              const value = results.find((item) => item.rawValue.trim())?.rawValue.trim();
+              if (value) {
+                detected.current(value);
+                return;
+              }
+            }
+          } catch {
+            setMessage('Lecture impossible. Ajustez la position du produit ou saisissez le code manuellement.');
+          }
+          if (!stopped) frame = requestAnimationFrame(() => { void scan(); });
+        };
+        frame = requestAnimationFrame(() => { void scan(); });
+      } catch {
+        setMessage('Accès caméra refusé ou indisponible. Autorisez la caméra ou saisissez le code manuellement.');
+      }
+    };
+
+    void start();
+    return () => {
+      stopped = true;
+      if (frame) cancelAnimationFrame(frame);
+      stream?.getTracks().forEach((track) => track.stop());
+      if (video.current) video.current.srcObject = null;
+    };
+  }, []);
+
+  return (
+    <Dialog title="Scanner un code-barres" description="Utilisez la caméra arrière de votre téléphone." onClose={onClose}>
+      <div class="stack">
+        <video
+          ref={video}
+          autoplay
+          muted
+          playsInline
+          style="display:block;width:100%;max-height:55vh;object-fit:contain;background:#111;border-radius:12px"
+        />
+        <p class="text-muted" role="status">{message}</p>
+        <div class="modal-footer">
+          <button type="button" class="outline" onClick={onClose}>Fermer le scanner</button>
+        </div>
+      </div>
     </Dialog>
   );
 }
