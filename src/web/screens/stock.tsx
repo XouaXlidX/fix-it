@@ -669,6 +669,8 @@ function ProductFormModal({
     description: product?.description ?? '',
   });
   const save = useSave();
+  const barcodeSearch = useLoad<Product[]>(f.barcode.trim() ? `/stock/products?q=${encodeURIComponent(f.barcode.trim())}` : null);
+  const duplicateBarcode = barcodeSearch.data?.find((item) => item.barcode === f.barcode.trim() && item.id !== product?.id);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [mobileCameraAvailable, setMobileCameraAvailable] = useState(false);
   const set = (k: keyof typeof f) => (v: string) => setF((o) => ({ ...o, [k]: v }));
@@ -696,6 +698,7 @@ function ProductFormModal({
       <form onSubmit={(e) => {
         e.preventDefault();
         void save.run(async () => {
+          if (duplicateBarcode) throw new Error(`Ce code-barres est déjà attribué à ${duplicateBarcode.name} (${duplicateBarcode.sku}).`);
           const min = Number(f.stock_min || 0);
           if (!Number.isSafeInteger(min) || min < 0) throw new Error('Stock minimum invalide');
           const payload = {
@@ -732,6 +735,12 @@ function ProductFormModal({
             <Text id="p-sku" label="Code SKU" value={f.sku} on={set('sku')} required max={60} />
           )}
           <Text id="p-barcode" label="Code-barres (facultatif)" value={f.barcode} on={set('barcode')} max={100} />
+          {duplicateBarcode && (
+            <div class="notice" role="status">
+              <span>Ce code-barres appartient déjà à <a href={`#produit-${duplicateBarcode.id}`}>{duplicateBarcode.name}</a> ({duplicateBarcode.sku}).
+              </span>
+            </div>
+          )}
           {mobileCameraAvailable && (
             <button type="button" class="outline sm" onClick={() => setScannerOpen(true)}>
               <Icon n="scan" />Scanner avec le téléphone
