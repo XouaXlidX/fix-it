@@ -196,6 +196,45 @@ describe('caisse', () => {
   });
 });
 
+describe('stock barcode', () => {
+  const productInput = (barcode: string, over = {}) => ({
+    name: 'LCD Test',
+    category: 'pieces_gsm',
+    barcode,
+    purchase_price: 45000,
+    sale_price: 75000,
+    stock_min: 2,
+    sku_mode: 'auto',
+    ...over,
+  });
+
+  it('creates a product with a barcode and rejects a duplicate barcode', async () => {
+    const first = await post('/stock/products', productInput('5901234123457'));
+    expect(first.status).toBe(201);
+    const second = await post('/stock/products', productInput('5901234123457', { name: 'LCD Duplicate' }));
+    expect(second.status).toBe(409);
+    expect(second.body.error).toBe('product_exists');
+    expect((await get('/stock/products?q=5901234123457')).body).toHaveLength(1);
+  });
+
+  it('does not allow changing a product to another product barcode', async () => {
+    const first = (await post('/stock/products', productInput('5901234123457'))).body;
+    const second = (await post('/stock/products', productInput('4006381333931', { name: 'Second LCD' }))).body;
+    const result = await call('PUT', `/stock/products/${second.id}`, {
+      name: second.name,
+      category: second.category,
+      barcode: first.barcode,
+      description: second.description,
+      purchase_price: second.purchase_price,
+      sale_price: second.sale_price,
+      stock_min: second.stock_min,
+      sku: second.sku,
+    });
+    expect(result.status).toBe(409);
+    expect(result.body.error).toBe('product_exists');
+  });
+});
+
 describe('backup', () => {
   it('nightly export needs its token and never contains secrets', async () => {
     await post('/repairs', repairInput());
