@@ -431,6 +431,21 @@ export function Stock({ initialTab = 'produits' }: { initialTab?: string }) {
                       <td class="text-muted">{s.address || '—'}</td>
                       <td class="act-col">
                         <div class="actions" style="justify-content:flex-end">
+                          {s.phone && (
+                            <>
+                              <a class="button outline sm" href={`tel:${s.phone.replace(/[^\d+]/g, '')}`} aria-label={`Appeler ${s.name}`}>
+                                <Icon n="phone" />Appeler
+                              </a>
+                              <a class="button outline sm" href={`https://wa.me/${s.phone.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${s.name}`}>
+                                <Icon n="message-circle" />WhatsApp
+                              </a>
+                            </>
+                          )}
+                          {s.email && (
+                            <a class="button outline sm" href={`mailto:${s.email}`} aria-label={`Contacter ${s.name} par email`}>
+                              <Icon n="mail" />Email
+                            </a>
+                          )}
                           <button
                             type="button"
                             class="subtle icon-btn sm"
