@@ -87,13 +87,22 @@ export const shop = new Hono<{ Bindings: Env }>()
   // ---- Clients
   .get('/clients', async (c) => {
     const q = (c.req.query('q') ?? '').trim();
-    const digits = q.replace(/\D/g, '');
-    const { results } = await c.env.DB.prepare(
-      `SELECT c.*, COALESCE((SELECT SUM(remaining) FROM repairs_v r WHERE r.client_id = c.id AND r.status = 'livree'),0) AS debt,
+    const name = (c.req.query('name') ?? '').trim();
+    const phoneQuery = (c.req.query('phone') ?? '').replace(/\D/g, '');
+    const searchName = name || (!phoneQuery ? q : '');
+    const searchPhone = phoneQuery || (!name ? q.replace(/\D/g, '') : '');
+    const hasBoth = !!name && !!phoneQuery;
+    const where = hasBoth
+      ? `c.name LIKE ?1 ESCAPE '\\' AND c.phone LIKE ?2`
+      : `((?1 <> '' AND c.name LIKE ?2 ESCAPE '\\') OR (?3 <> '' AND c.phone LIKE ?4))`;
+    const sql = `SELECT c.*, COALESCE((SELECT SUM(remaining) FROM repairs_v r WHERE r.client_id = c.id AND r.status = 'livree'),0) AS debt,
               (SELECT COUNT(*) FROM repairs r WHERE r.client_id = c.id) AS repairs
-       FROM clients c WHERE c.deleted_at IS NULL AND (c.name LIKE ?1 ESCAPE '\\' OR (?2 <> '' AND c.phone LIKE ?3))
-       ORDER BY c.updated_at DESC LIMIT 100`,
-    ).bind(like(q), digits, `%${digits}%`).all();
+       FROM clients c WHERE c.deleted_at IS NULL AND ${where}
+       ORDER BY c.updated_at DESC LIMIT 100`;
+    const stmt = hasBoth
+      ? c.env.DB.prepare(sql).bind(like(name), `%${phoneQuery}%`)
+      : c.env.DB.prepare(sql).bind(searchName ? like(searchName) : '', like(searchName), searchPhone, `%${searchPhone}%`);
+    const { results } = await stmt.all();
     return c.json(results);
   })
   .post('/clients', async (c) => {
