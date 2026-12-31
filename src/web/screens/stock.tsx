@@ -3,6 +3,14 @@ import { del, post, put, type Client } from '../api';
 import { date, dt, dtInput, parseDt, tel, today } from '../format';
 import { Dialog, ErrorText, Icon, Money, Select, Text, useDebounced, useLoad, useSave } from '../ui';
 
+function whatsappNumber(value: string): string {
+  const digits = value.replace(/\\D/g, '');
+  if (digits.startsWith('00216')) return digits.slice(2);
+  if (digits.startsWith('216')) return digits;
+  if (digits.length === 8) return `216${digits}`;
+  return digits;
+}
+
 type Category =
   | 'accessoires_gsm'
   | 'pieces_gsm'
