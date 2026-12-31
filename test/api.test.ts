@@ -248,7 +248,17 @@ describe('backup', () => {
   it('restores into an empty database exactly', async () => {
     await openCash();
     await post('/repairs', repairInput({ issue: "L'écran; ne s'allume\npas", deposit: { id: id(), amount: 30000 } }));
+    const supplier = await post('/stock/suppliers', { name: 'Fournisseur test', phone: '20111222', email: 'test@example.tn' });
+    expect(supplier.status).toBe(201);
+    const product = await post('/stock/products', {
+      name: 'LCD iPhone test', category: 'pieces_gsm', barcode: 'LCD-BACKUP-01',
+      purchase_price: 45000, sale_price: 75000, stock_min: 2, sku_mode: 'auto',
+    });
+    expect(product.status).toBe(201);
     const before = (await get('/backup')).body;
+    expect(before.schema).toBe(2);
+    expect(before.tables.suppliers).toHaveLength(1);
+    expect(before.tables.products).toHaveLength(1);
     await resetDb();
     await db.batch(toSql(before).map((s: string) => db.prepare(s)));
     cookie = '';
