@@ -276,7 +276,7 @@ export const stock = new Hono<{ Bindings: Env }>()
     return c.json(await db.prepare('SELECT * FROM lcd_compatibility WHERE id = ?').bind(id).first(), 201);
   })
 
-  // ---- Catalogue LCD : seules les compatibilités vérifiées sont proposées.
+  // ---- Catalogue LCD : afficher les compatibilités avec leur statut explicite.
   .get('/stock/lcd/search', async (c) => {
     const q = (c.req.query('q') ?? '').trim();
     if (q.length < 2) return c.json([]);
@@ -286,14 +286,13 @@ export const stock = new Hono<{ Bindings: Env }>()
         lr.id AS lcd_id, lr.reference, lr.technology, lr.frame_type,
         lr.connector, lr.resolution, lr.notes AS lcd_notes,
         lc.brand, lc.model, lc.model_code,
-        lc.source_label, lc.source_url, lc.verified_at,
+        lc.status, lc.source_label, lc.source_url, lc.verified_at,
         p.id AS product_id, p.sku, p.name AS product_name,
         p.purchase_price, p.sale_price, p.stock_quantity, p.stock_min
       FROM lcd_compatibility lc
       JOIN lcd_references lr ON lr.id = lc.lcd_id
       LEFT JOIN products p ON p.lcd_ref_id = lr.id AND p.active = 1
-      WHERE lc.status = 'verified'
-        AND (lc.model LIKE ? ESCAPE '\\'
+      WHERE (lc.model LIKE ? ESCAPE '\\'
           OR lc.model_code LIKE ? ESCAPE '\\'
           OR lc.brand LIKE ? ESCAPE '\\'
           OR (lc.brand || ' ' || lc.model) LIKE ? ESCAPE '\\'
