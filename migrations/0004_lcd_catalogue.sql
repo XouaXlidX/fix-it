@@ -1,6 +1,4 @@
 -- Verified LCD compatibility catalogue. No compatibility is trusted without a source.
-ALTER TABLE products ADD COLUMN lcd_ref_id TEXT REFERENCES lcd_references(id);
-
 CREATE TABLE lcd_references (
   id TEXT PRIMARY KEY,
   reference TEXT NOT NULL UNIQUE,
@@ -12,6 +10,8 @@ CREATE TABLE lcd_references (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+ALTER TABLE products ADD COLUMN lcd_ref_id TEXT REFERENCES lcd_references(id);
 
 CREATE TABLE lcd_compatibility (
   id TEXT PRIMARY KEY,
