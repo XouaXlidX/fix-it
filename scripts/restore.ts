@@ -6,7 +6,6 @@ import { pathToFileURL } from 'node:url';
 
 const CORE_TABLES = ['counters', 'clients', 'repairs', 'repair_events', 'cash_sessions', 'payments', 'cash_movements', 'audit_logs'];
 const STOCK_TABLES = ['suppliers', 'products', 'stock_lots', 'stock_movements', 'purchases', 'purchase_items', 'sales', 'sale_items', 'stock_returns', 'stock_return_items'];
-const LCD_TABLES = ['lcd_references', 'lcd_compatibility', 'lcd_evidence'];
 const quote = (v: unknown) => (v === null ? 'NULL' : typeof v === 'number' ? String(v) : "'" + String(v).replaceAll("'", "''") + "'");
 const ident = (s: string) => {
   if (!/^[a-z_]+$/.test(s)) throw new Error('Colonne invalide: ' + s);
