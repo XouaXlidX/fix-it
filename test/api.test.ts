@@ -300,8 +300,8 @@ describe('LCD catalogue management', () => {
     expect(missingEvidence.status).toBe(400);
 
     const unverified = await post('/stock/lcd/compatibility', {
-      lcd_id: created.body.id, brand: 'Infinix', model: 'Smart 9',
-      model_code: 'X6532', status: 'claimed', source_label: 'Supplier sheet',
+      lcd_id: created.body.id, brand: 'Infinix', model: 'Smart 9 Plus',
+      model_code: 'X6532B', status: 'claimed', source_label: 'Supplier sheet',
     });
     expect(unverified.status).toBe(201);
     expect((await get('/stock/lcd/search?q=Smart%209')).body).toHaveLength(0);
