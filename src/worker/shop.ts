@@ -96,10 +96,10 @@ export const shop = new Hono<{ Bindings: Env }>()
               (SELECT COUNT(*) FROM repairs r WHERE r.client_id = c.id) AS repairs
        FROM clients c WHERE c.deleted_at IS NULL`;
     const stmt = hasBoth
-      ? c.env.DB.prepare(base + ` AND c.name LIKE ?1 ESCAPE '\\\\' AND c.phone LIKE ?2 ORDER BY c.updated_at DESC LIMIT 100`)
+      ? c.env.DB.prepare(base + ` AND c.name LIKE ?1 ESCAPE '\\' AND c.phone LIKE ?2 ORDER BY c.updated_at DESC LIMIT 100`)
           .bind(like(name), `%${phoneQuery}%`)
       : searchName || searchPhone
-        ? c.env.DB.prepare(base + ` AND ((?1 <> '' AND c.name LIKE ?2 ESCAPE '\\\\') OR (?3 <> '' AND c.phone LIKE ?4)) ORDER BY c.updated_at DESC LIMIT 100`)
+        ? c.env.DB.prepare(base + ` AND ((?1 <> '' AND c.name LIKE ?2 ESCAPE '\\') OR (?3 <> '' AND c.phone LIKE ?4)) ORDER BY c.updated_at DESC LIMIT 100`)
             .bind(searchName ? like(searchName) : '', like(searchName), searchPhone, `%${searchPhone}%`)
         : c.env.DB.prepare(base + ` ORDER BY c.updated_at DESC LIMIT 100`);
     const { results } = await stmt.all();
