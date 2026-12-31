@@ -171,6 +171,15 @@ describe('repairs and payments', () => {
     for (const q of ['20 000 001', 'test', 'samsung a14']) expect((await get(`/repairs?q=${encodeURIComponent(q)}`)).body).toHaveLength(1);
     for (const q of ['%', "' OR 1=1 --"]) expect((await get(`/repairs?q=${encodeURIComponent(q)}`)).body).toHaveLength(0);
   });
+  it('reuses the existing client when a new repair has the same name and phone', async () => {
+    const first = await post('/repairs', repairInput());
+    const second = await post('/repairs', repairInput());
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    expect(second.body.client_id).toBe(first.body.client_id);
+    expect((await get('/clients')).body).toHaveLength(1);
+    expect((await get('/repairs')).body).toHaveLength(2);
+  });
   it('matches an existing repair client by both name and phone', async () => {
     await post('/repairs', repairInput());
     expect((await get('/clients?name=Test%20Client&phone=20000001')).body).toHaveLength(1);
