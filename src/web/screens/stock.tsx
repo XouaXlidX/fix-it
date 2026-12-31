@@ -205,7 +205,8 @@ export function Stock({ initialTab = 'produits' }: { initialTab?: string }) {
             ['produits', 'Produits', allProducts.data?.length],
             ['achats', 'Achats', purchases.data?.length],
             ['ventes', 'Ventes', sales.data?.length],
-            ['fournisseurs', 'Fournisseurs', suppliers.data?.length],\n            ['lcd', 'Catalogue LCD', undefined],
+            ['fournisseurs', 'Fournisseurs', suppliers.data?.length],
+            ['lcd', 'Catalogue LCD', undefined],
           ] as const).map(([key, label, count]) => (
             <button
               key={key}
