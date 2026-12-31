@@ -285,6 +285,38 @@ describe('stock barcode', () => {
     });
   });
 
+describe('LCD catalogue management', () => {
+  it('creates references and requires evidence before marking compatibility verified', async () => {
+    const created = await post('/stock/lcd/references', {
+      reference: 'TEST-SMART9-IN', technology: 'Incell',
+    });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ reference: 'TEST-SMART9-IN', technology: 'Incell' });
+
+    const missingEvidence = await post('/stock/lcd/compatibility', {
+      lcd_id: created.body.id, brand: 'Infinix', model: 'Smart 9',
+      model_code: 'X6532', status: 'verified', source_label: 'Supplier sheet',
+    });
+    expect(missingEvidence.status).toBe(400);
+
+    const unverified = await post('/stock/lcd/compatibility', {
+      lcd_id: created.body.id, brand: 'Infinix', model: 'Smart 9',
+      model_code: 'X6532', status: 'claimed', source_label: 'Supplier sheet',
+    });
+    expect(unverified.status).toBe(201);
+    expect((await get('/stock/lcd/search?q=Smart%209')).body).toHaveLength(0);
+
+    const verified = await post('/stock/lcd/compatibility', {
+      lcd_id: created.body.id, brand: 'Infinix', model: 'Smart 9',
+      model_code: 'X6532', status: 'verified', source_label: 'Bench test',
+      evidence_note: 'Matched flex reference and connector; tested on exact model code.',
+    });
+    expect(verified.status).toBe(201);
+    expect((await get('/stock/lcd/search?q=Smart%209')).body).toHaveLength(1);
+    expect((await get('/stock/lcd/references')).body[0].compatibility_count).toBe(2);
+  });
+});
+
 describe('backup', () => {
   it('nightly export needs its token and never contains secrets', async () => {
     await post('/repairs', repairInput());
