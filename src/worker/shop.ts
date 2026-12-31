@@ -182,8 +182,17 @@ export const shop = new Hono<{ Bindings: Env }>()
     let clientId: string;
     if (b.client && typeof b.client === 'object') {
       const nc = b.client as Record<string, unknown>;
-      clientId = uuid(nc);
-      stmts.push(...insertClient(db, clientId, required(nc, 'name', 'Nom', 120), phone(nc), null));
+      const clientName = required(nc, 'name', 'Nom', 120);
+      const clientPhone = phone(nc);
+      const matched = clientPhone
+        ? await db.prepare(`SELECT id FROM clients
+            WHERE deleted_at IS NULL
+              AND lower(trim(name)) = lower(trim(?))
+              AND phone = ?
+            LIMIT 1`).bind(clientName, clientPhone).first<{ id: string }>()
+        : null;
+      clientId = matched?.id ?? uuid(nc);
+      if (!matched) stmts.push(...insertClient(db, clientId, clientName, clientPhone, null));
     } else {
       clientId = uuid(b, 'client_id');
       if (!(await db.prepare('SELECT 1 FROM clients WHERE id = ? AND deleted_at IS NULL').bind(clientId).first())) throw notFound('Client');
