@@ -148,6 +148,12 @@ const blank = {
   total: '', deposit: '', promised_at: '',
 };
 
+type LcdSearchResult = {
+  lcd_id: string; reference: string; technology: string; brand: string; model: string;
+  model_code: string | null; source_label: string; source_url: string | null; verified_at: string | null;
+  product_id: string | null; sku: string | null; product_name: string | null;
+  purchase_price: number | null; sale_price: number | null; stock_quantity: number | null; stock_min: number | null;
+};
 export function NewRepairModal({
   onClose,
   onDone,
@@ -175,6 +181,10 @@ export function NewRepairModal({
     ? `/clients?name=${encodeURIComponent(lookupName)}&phone=${encodeURIComponent(lookupPhone)}`
     : null;
   const { data: found } = useLoad<Client[]>(lookupPath);
+  const lcdQuery = useDebounced(f.model.trim().length >= 2 ? f.model.trim() : '');
+  const { data: lcdMatches, error: lcdError } = useLoad<LcdSearchResult[]>(
+    lcdQuery ? `/stock/lcd/search?q=${encodeURIComponent(lcdQuery)}` : null,
+  );
   const { data: cash } = useLoad<{ session: CashSession | null }>('/cash');
 
   const cents = (label: string, v: string) => {
@@ -252,6 +262,29 @@ export function NewRepairModal({
           <div class="grid">
             <Text id="brand" label="Marque" value={f.brand} on={set('brand')} required list={BRANDS} max={60} placeholder="Samsung, Apple…" />
             <Text id="model" label="Modèle" value={f.model} on={set('model')} max={80} placeholder="Galaxy A14, iPhone 13…" />
+            {lcdQuery && (
+              <div class="wide" style="border:1px solid var(--border);border-radius:10px;padding:12px">
+                <b>Afficheurs compatibles vérifiés</b>
+                {lcdError && <p class="text-muted">Recherche LCD momentanément indisponible.</p>}
+                {!lcdError && !lcdMatches?.length && <p class="text-muted">Aucune compatibilité vérifiée pour ce modèle.</p>}
+                {!!lcdMatches?.length && (
+                  <ul class="rows">
+                    {lcdMatches.map((lcd) => (
+                      <li key={lcd.lcd_id + "-" + (lcd.product_id ?? "none")}>
+                        <div><span>
+                          <b>{lcd.reference} · {lcd.technology}</b>
+                          <small>{lcd.brand} {lcd.model}{lcd.model_code ? ` · ${lcd.model_code}` : ""}</small>
+                          <small>{lcd.product_name ?? "Produit stock non lié"} · Stock : {lcd.stock_quantity ?? 0}</small>
+                          <small>{lcd.sale_price == null ? "Prix de vente non renseigné" : `Prix : ${dt(lcd.sale_price)}`}</small>
+                          <small>Source : {lcd.source_label}</small>
+                        </span></div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p class="text-muted" style="margin:8px 0 0">La recherche ne modifie pas le stock. La sortie sera enregistrée uniquement après confirmation de l’utilisation.</p>
+              </div>
+            )}
             <Text id="issue" label="Panne déclarée" value={f.issue} on={set('issue')} required area wide max={1000} placeholder="Décrivez le problème constaté…" />
             <Text id="device_state" label="État à la réception" value={f.device_state} on={set('device_state')} hint="Rayures, vitre fissurée, ne s’allume pas…" max={500} />
             <Text id="accessories" label="Accessoires laissés" value={f.accessories} on={set('accessories')} hint="Chargeur, coque, carte SIM…" max={200} />
