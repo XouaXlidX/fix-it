@@ -150,7 +150,7 @@ const blank = {
 
 type LcdSearchResult = {
   lcd_id: string; reference: string; technology: string; brand: string; model: string;
-  model_code: string | null; source_label: string; source_url: string | null; verified_at: string | null;
+  model_code: string | null; status: 'verified' | 'claimed' | 'needs_check'; source_label: string; source_url: string | null; verified_at: string | null;
   product_id: string | null; sku: string | null; product_name: string | null;
   purchase_price: number | null; sale_price: number | null; stock_quantity: number | null; stock_min: number | null;
 };
@@ -264,15 +264,16 @@ export function NewRepairModal({
             <Text id="model" label="Modèle" value={f.model} on={set('model')} max={80} placeholder="Galaxy A14, iPhone 13…" />
             {lcdQuery && (
               <div class="wide" style="border:1px solid var(--border);border-radius:10px;padding:12px">
-                <b>Afficheurs compatibles vérifiés</b>
+                <b>Correspondances du catalogue LCD</b>
                 {lcdError && <p class="text-muted">Recherche LCD momentanément indisponible.</p>}
-                {!lcdError && !lcdMatches?.length && <p class="text-muted">Aucune compatibilité vérifiée pour ce modèle.</p>}
+                {!lcdError && !lcdMatches?.length && <p class="text-muted">Aucune correspondance trouvée dans le catalogue pour ce modèle.</p>}
                 {!!lcdMatches?.length && (
                   <ul class="rows">
                     {lcdMatches.map((lcd) => (
                       <li key={lcd.lcd_id + "-" + (lcd.product_id ?? "none")}>
                         <div><span>
                           <b>{lcd.reference} · {lcd.technology}</b>
+                          <small>{lcd.status === 'verified' ? 'Vérifié' : lcd.status === 'claimed' ? 'Déclaré par le fournisseur — non testé' : 'À vérifier — non testé'}</small>
                           <small>{lcd.brand} {lcd.model}{lcd.model_code ? ` · ${lcd.model_code}` : ""}</small>
                           <small>{lcd.product_name ?? "Produit stock non lié"} · Stock : {lcd.stock_quantity ?? 0}</small>
                           <small>{lcd.sale_price == null ? "Prix de vente non renseigné" : `Prix : ${dt(lcd.sale_price)}`}</small>
@@ -282,7 +283,7 @@ export function NewRepairModal({
                     ))}
                   </ul>
                 )}
-                <p class="text-muted" style="margin:8px 0 0">La recherche ne modifie pas le stock. La sortie sera enregistrée uniquement après confirmation de l’utilisation.</p>
+                <p class="text-muted" style="margin:8px 0 0">La recherche ne modifie pas le stock. Les correspondances déclarées par le fournisseur ne sont pas garanties : vérifiez le modèle et le code avant utilisation. La sortie sera enregistrée uniquement après confirmation de l’utilisation.</p>
               </div>
             )}
             <Text id="issue" label="Panne déclarée" value={f.issue} on={set('issue')} required area wide max={1000} placeholder="Décrivez le problème constaté…" />
