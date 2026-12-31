@@ -168,7 +168,8 @@ export async function restoreAll(env: Env, input: unknown) {
       'products', 'suppliers',
     ] as TableName[] : []),
     'cash_movements', 'payments', 'repair_events', 'repairs',
-    'clients', 'cash_sessions', 'counters', 'audit_logs',
+    ...(backup.schema === 2 ? ['clients'] as TableName[] : []),
+    'cash_sessions', 'counters', 'audit_logs',
   ];
 
   for (const table of deleteOrder) {
@@ -179,7 +180,10 @@ export async function restoreAll(env: Env, input: unknown) {
   const tablesToRestore = backup.schema === 2 ? TABLES : CORE_TABLES;
   for (const table of tablesToRestore) {
     const columns = COLUMNS[table] as readonly string[];
-    const sql = `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`;
+    const insert = `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`;
+    const sql = table === 'clients' && backup.schema === 1
+      ? insert + ` ON CONFLICT(id) DO UPDATE SET ${columns.filter((column) => column !== 'id').map((column) => `${column} = excluded.${column}`).join(', ')}`
+      : insert;
 
     for (const row of backup.tables[table] as Record<string, Cell>[]) {
       statements.push(
