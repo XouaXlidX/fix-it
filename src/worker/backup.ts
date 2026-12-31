@@ -105,7 +105,9 @@ function validateBackup(input: unknown): Backup {
   const tables = data.tables as Record<string, unknown>;
   let totalRows = 0;
 
-  const tablesToValidate = data.schema === 2 ? TABLES : CORE_TABLES;\n\n  for (const table of tablesToValidate) {
+  const tablesToValidate = data.schema === 2 ? TABLES : CORE_TABLES;
+
+  for (const table of tablesToValidate) {
     if (!Array.isArray(tables[table])) {
       throw new ApiError(400, 'backup_invalid', `Données invalides: ${table}`);
     }
