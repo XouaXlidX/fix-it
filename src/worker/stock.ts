@@ -193,6 +193,116 @@ export const stock = new Hono<{ Bindings: Env }>()
     return c.json(results);
   })
 
+  // ---- Gestion du catalogue LCD
+  .get('/stock/lcd/references', async (c) => {
+    const { results } = await c.env.DB.prepare(`
+      SELECT lr.*,
+        (SELECT COUNT(*) FROM lcd_compatibility lc WHERE lc.lcd_id = lr.id) AS compatibility_count,
+        (SELECT COUNT(*) FROM products p WHERE p.lcd_ref_id = lr.id AND p.active = 1) AS linked_products
+      FROM lcd_references lr
+      ORDER BY lr.reference
+      LIMIT 500
+    `).all();
+    return c.json(results);
+  })
+
+  .post('/stock/lcd/references', async (c) => {
+    const db = c.env.DB;
+    const b = await readJson(c.req.raw);
+    const id = crypto.randomUUID();
+    const reference = required(b, 'reference', 'Référence LCD', 120);
+    const technology = required(b, 'technology', 'Technologie', 30);
+    if (!['Original', 'Incell', 'TFT', 'GX', 'JK', 'Autre'].includes(technology)) {
+      throw bad('Technologie LCD invalide');
+    }
+    const frameType = text(b, 'frame_type', 'Châssis', 100);
+    const connector = text(b, 'connector', 'Connecteur', 150);
+    const resolution = text(b, 'resolution', 'Résolution', 100);
+    const notes = text(b, 'notes', 'Notes', 1000);
+    const stamp = now();
+    try {
+      await db.batch([
+        db.prepare(`INSERT INTO lcd_references
+          (id, reference, technology, frame_type, connector, resolution, notes, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+          .bind(id, reference, technology, frameType, connector, resolution, notes, stamp, stamp),
+        audit(db, 'create', 'lcd_reference', id, { reference, technology }),
+      ]);
+    } catch (error) {
+      if (isConstraint(error)) throw conflict('lcd_reference_exists', 'Cette référence LCD existe déjà.');
+      throw error;
+    }
+    return c.json(await db.prepare('SELECT * FROM lcd_references WHERE id = ?').bind(id).first(), 201);
+  })
+
+  .post('/stock/lcd/compatibility', async (c) => {
+    const db = c.env.DB;
+    const b = await readJson(c.req.raw);
+    const lcdId = required(b, 'lcd_id', 'Référence LCD', 100);
+    const brand = required(b, 'brand', 'Marque', 100);
+    const model = required(b, 'model', 'Modèle', 120);
+    const modelCode = text(b, 'model_code', 'Code modèle', 100);
+    const status = b.status ?? 'needs_check';
+    if (!['verified', 'claimed', 'needs_check'].includes(String(status))) throw bad('Statut de compatibilité invalide');
+    const sourceLabel = required(b, 'source_label', 'Source', 200);
+    const sourceUrl = text(b, 'source_url', 'Lien source', 500);
+    const evidenceNote = text(b, 'evidence_note', 'Preuve', 1000);
+    if (status === 'verified' && (!evidenceNote || evidenceNote.length < 10)) {
+      throw bad('Une preuve détaillée est obligatoire pour valider une compatibilité.');
+    }
+    const exists = await db.prepare('SELECT id FROM lcd_references WHERE id = ?').bind(lcdId).first();
+    if (!exists) throw notFound('Référence LCD');
+    const id = crypto.randomUUID();
+    const stamp = now();
+    try {
+      const statements = [
+        db.prepare(`INSERT INTO lcd_compatibility
+          (id, lcd_id, brand, model, model_code, status, source_label, source_url, verified_at, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+          .bind(id, lcdId, brand, model, modelCode, status, sourceLabel, sourceUrl, status === 'verified' ? stamp : null, stamp),
+      ];
+      if (status === 'verified') {
+        statements.push(db.prepare(`INSERT INTO lcd_evidence
+          (id, compatibility_id, source_label, source_url, evidence_note, checked_at)
+          VALUES (?, ?, ?, ?, ?, ?)`)
+          .bind(crypto.randomUUID(), id, sourceLabel, sourceUrl, evidenceNote, stamp));
+      }
+      statements.push(audit(db, 'create', 'lcd_compatibility', id, { lcd_id: lcdId, brand, model, status }));
+      await db.batch(statements);
+    } catch (error) {
+      if (isConstraint(error)) throw conflict('lcd_compatibility_exists', 'Cette compatibilité existe déjà.');
+      throw error;
+    }
+    return c.json(await db.prepare('SELECT * FROM lcd_compatibility WHERE id = ?').bind(id).first(), 201);
+  })
+
+  // ---- Catalogue LCD : afficher les compatibilités avec leur statut explicite.
+  .get('/stock/lcd/search', async (c) => {
+    const q = (c.req.query('q') ?? '').trim();
+    if (q.length < 2) return c.json([]);
+    const pattern = like(q);
+    const { results } = await c.env.DB.prepare(`
+      SELECT
+        lr.id AS lcd_id, lr.reference, lr.technology, lr.frame_type,
+        lr.connector, lr.resolution, lr.notes AS lcd_notes,
+        lc.brand, lc.model, lc.model_code,
+        lc.status, lc.source_label, lc.source_url, lc.verified_at,
+        p.id AS product_id, p.sku, p.name AS product_name,
+        p.purchase_price, p.sale_price, p.stock_quantity, p.stock_min
+      FROM lcd_compatibility lc
+      JOIN lcd_references lr ON lr.id = lc.lcd_id
+      LEFT JOIN products p ON p.lcd_ref_id = lr.id AND p.active = 1
+      WHERE (lc.model LIKE ? ESCAPE '\\'
+          OR lc.model_code LIKE ? ESCAPE '\\'
+          OR lc.brand LIKE ? ESCAPE '\\'
+          OR (lc.brand || ' ' || lc.model) LIKE ? ESCAPE '\\'
+          OR lr.reference LIKE ? ESCAPE '\\')
+      ORDER BY lc.brand, lc.model, lr.reference, p.name
+      LIMIT 200
+    `).bind(pattern, pattern, pattern, pattern, pattern).all();
+    return c.json(results);
+  })
+
   .get('/stock/alerts', async (c) => {
     const { results } = await c.env.DB.prepare(`
       SELECT id, sku, name, category, stock_quantity, stock_min

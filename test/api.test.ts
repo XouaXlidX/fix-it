@@ -171,6 +171,21 @@ describe('repairs and payments', () => {
     for (const q of ['20 000 001', 'test', 'samsung a14']) expect((await get(`/repairs?q=${encodeURIComponent(q)}`)).body).toHaveLength(1);
     for (const q of ['%', "' OR 1=1 --"]) expect((await get(`/repairs?q=${encodeURIComponent(q)}`)).body).toHaveLength(0);
   });
+  it('reuses the existing client when a new repair has the same name and phone', async () => {
+    const first = await post('/repairs', repairInput());
+    const second = await post('/repairs', repairInput());
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    expect(second.body.client_id).toBe(first.body.client_id);
+    expect((await get('/clients')).body).toHaveLength(1);
+    expect((await get('/repairs')).body).toHaveLength(2);
+  });
+  it('matches an existing repair client by both name and phone', async () => {
+    await post('/repairs', repairInput());
+    expect((await get('/clients?name=Test%20Client&phone=20000001')).body).toHaveLength(1);
+    expect((await get('/clients?name=Test%20Client&phone=20000002')).body).toHaveLength(0);
+    expect((await get('/clients?name=Other%20Client&phone=20000001')).body).toHaveLength(0);
+  });
   it('rejects bad input', async () => {
     for (const over of [{ total: -1 }, { total: 1.5 }, { brand: ' ' }, { id: 'x' }, { promised_at: '2026-13-40' }]) {
       expect((await post('/repairs', repairInput(over))).status).toBe(400);
@@ -196,6 +211,112 @@ describe('caisse', () => {
   });
 });
 
+describe('stock barcode', () => {
+  const productInput = (barcode: string, over = {}) => ({
+    name: 'LCD Test',
+    category: 'pieces_gsm',
+    barcode,
+    purchase_price: 45000,
+    sale_price: 75000,
+    stock_min: 2,
+    sku_mode: 'auto',
+    ...over,
+  });
+
+  it('creates a product with a barcode and rejects a duplicate barcode', async () => {
+    const first = await post('/stock/products', productInput('5901234123457'));
+    expect(first.status).toBe(201);
+    const second = await post('/stock/products', productInput('5901234123457', { name: 'LCD Duplicate' }));
+    expect(second.status).toBe(409);
+    expect(second.body.error).toBe('product_exists');
+    expect((await get('/stock/products?q=5901234123457')).body).toHaveLength(1);
+  });
+
+  it('does not allow changing a product to another product barcode', async () => {
+    const first = (await post('/stock/products', productInput('5901234123457'))).body;
+    const second = (await post('/stock/products', productInput('4006381333931', { name: 'Second LCD' }))).body;
+    const result = await call('PUT', `/stock/products/${second.id}`, {
+      name: second.name,
+      category: second.category,
+      barcode: first.barcode,
+      description: second.description,
+      purchase_price: second.purchase_price,
+      sale_price: second.sale_price,
+      stock_min: second.stock_min,
+      sku: second.sku,
+    });
+    expect(result.status).toBe(409);
+    expect(result.body.error).toBe('product_exists');
+  });
+});
+
+
+  it('returns only verified LCD compatibility matches with linked stock data', async () => {
+    const product = await post('/stock/products', {
+      name: 'LCD test Smart 7', category: 'pieces_gsm', purchase_price: 50000,
+      sale_price: 75000, stock_min: 1, sku_mode: 'auto',
+    });
+    const lcdId = id();
+    const compatId = id();
+    const stamp = new Date().toISOString();
+    await db.prepare(`
+      INSERT INTO lcd_references (id, reference, technology, created_at, updated_at)
+      VALUES (?, ?, 'Incell', ?, ?)
+    `).bind(lcdId, 'TEST-SMART7-IN', stamp, stamp).run();
+    await db.prepare('UPDATE products SET lcd_ref_id = ? WHERE id = ?').bind(lcdId, product.body.id).run();
+    await db.prepare(`
+      INSERT INTO lcd_compatibility
+        (id, lcd_id, brand, model, model_code, status, source_label, source_url, verified_at, created_at)
+      VALUES (?, ?, 'Infinix', 'Smart 7', 'X6515', 'verified', 'Test source', NULL, ?, ?)
+    `).bind(compatId, lcdId, stamp, stamp).run();
+    await db.prepare(`
+      INSERT INTO lcd_compatibility
+        (id, lcd_id, brand, model, model_code, status, source_label, source_url, verified_at, created_at)
+      VALUES (?, ?, 'Infinix', 'Smart 7 Plus', NULL, 'claimed', 'Unverified supplier claim', NULL, NULL, ?)
+    `).bind(id(), lcdId, stamp).run();
+
+    const result = await get('/stock/lcd/search?q=Smart%207');
+    expect(result.status).toBe(200);
+    expect(result.body).toHaveLength(1);
+    expect(result.body[0]).toMatchObject({
+      reference: 'TEST-SMART7-IN', brand: 'Infinix', model: 'Smart 7',
+      model_code: 'X6515', product_id: product.body.id,
+      product_name: 'LCD test Smart 7', purchase_price: 50000, sale_price: 75000,
+    });
+  });
+
+describe('LCD catalogue management', () => {
+  it('creates references and requires evidence before marking compatibility verified', async () => {
+    const created = await post('/stock/lcd/references', {
+      reference: 'TEST-SMART9-IN', technology: 'Incell',
+    });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ reference: 'TEST-SMART9-IN', technology: 'Incell' });
+
+    const missingEvidence = await post('/stock/lcd/compatibility', {
+      lcd_id: created.body.id, brand: 'Infinix', model: 'Smart 9',
+      model_code: 'X6532', status: 'verified', source_label: 'Supplier sheet',
+    });
+    expect(missingEvidence.status).toBe(400);
+
+    const unverified = await post('/stock/lcd/compatibility', {
+      lcd_id: created.body.id, brand: 'Infinix', model: 'Smart 9 Plus',
+      model_code: 'X6532B', status: 'claimed', source_label: 'Supplier sheet',
+    });
+    expect(unverified.status).toBe(201);
+    expect((await get('/stock/lcd/search?q=Smart%209')).body).toHaveLength(0);
+
+    const verified = await post('/stock/lcd/compatibility', {
+      lcd_id: created.body.id, brand: 'Infinix', model: 'Smart 9',
+      model_code: 'X6532', status: 'verified', source_label: 'Bench test',
+      evidence_note: 'Matched flex reference and connector; tested on exact model code.',
+    });
+    expect(verified.status).toBe(201);
+    expect((await get('/stock/lcd/search?q=Smart%209')).body).toHaveLength(1);
+    expect((await get('/stock/lcd/references')).body[0].compatibility_count).toBe(2);
+  });
+});
+
 describe('backup', () => {
   it('nightly export needs its token and never contains secrets', async () => {
     await post('/repairs', repairInput());
@@ -206,10 +327,50 @@ describe('backup', () => {
     expect(r.body.tables.repairs).toHaveLength(1);
     expect(JSON.stringify(r.body)).not.toMatch(/password_hash|token_hash|auth_salt/);
   });
+  it('keeps stock intact when importing a legacy schema 1 backup', async () => {
+    const repair = await post('/repairs', repairInput());
+    const supplier = await post('/stock/suppliers', { name: 'Fournisseur legacy', phone: '20111222' });
+    const product = await post('/stock/products', {
+      name: 'LCD conservé', category: 'pieces_gsm', barcode: 'LCD-LEGACY-01',
+      purchase_price: 30000, sale_price: 50000, stock_min: 1, sku_mode: 'auto',
+    });
+    await post('/stock/purchases', {
+      supplier_id: supplier.body.id, paid: 0,
+      items: [{ product_id: product.body.id, quantity: 1, unit_price: 30000 }],
+    });
+    await post('/stock/sales', {
+      client_id: repair.body.client_id, paid: 0,
+      items: [{ product_id: product.body.id, quantity: 1, unit_price: 50000 }],
+    });
+    const current = (await get('/backup')).body;
+    const core = ['counters', 'clients', 'repairs', 'repair_events', 'cash_sessions', 'payments', 'cash_movements', 'audit_logs'];
+    const legacy = {
+      app: 'fixit-finance',
+      schema: 1,
+      exported_at: current.exported_at,
+      tables: Object.fromEntries(core.map((table) => [table, current.tables[table]])),
+    };
+    const restored = await call('POST', '/backup/restore', legacy);
+    expect(restored.status).toBe(200);
+    expect((await get('/stock/products')).body).toHaveLength(1);
+    expect((await get('/stock/suppliers')).body).toHaveLength(1);
+    expect((await get('/stock/sales')).body).toHaveLength(1);
+    expect((await get('/clients')).body).toHaveLength(1);
+  });
   it('restores into an empty database exactly', async () => {
     await openCash();
     await post('/repairs', repairInput({ issue: "L'écran; ne s'allume\npas", deposit: { id: id(), amount: 30000 } }));
+    const supplier = await post('/stock/suppliers', { name: 'Fournisseur test', phone: '20111222', email: 'test@example.tn' });
+    expect(supplier.status).toBe(201);
+    const product = await post('/stock/products', {
+      name: 'LCD iPhone test', category: 'pieces_gsm', barcode: 'LCD-BACKUP-01',
+      purchase_price: 45000, sale_price: 75000, stock_min: 2, sku_mode: 'auto',
+    });
+    expect(product.status).toBe(201);
     const before = (await get('/backup')).body;
+    expect(before.schema).toBe(3);
+    expect(before.tables.suppliers).toHaveLength(1);
+    expect(before.tables.products).toHaveLength(1);
     await resetDb();
     await db.batch(toSql(before).map((s: string) => db.prepare(s)));
     cookie = '';

@@ -87,13 +87,22 @@ export const shop = new Hono<{ Bindings: Env }>()
   // ---- Clients
   .get('/clients', async (c) => {
     const q = (c.req.query('q') ?? '').trim();
-    const digits = q.replace(/\D/g, '');
-    const { results } = await c.env.DB.prepare(
-      `SELECT c.*, COALESCE((SELECT SUM(remaining) FROM repairs_v r WHERE r.client_id = c.id AND r.status = 'livree'),0) AS debt,
+    const name = (c.req.query('name') ?? '').trim();
+    const phoneQuery = (c.req.query('phone') ?? '').replace(/\D/g, '');
+    const searchName = name || (!phoneQuery ? q : '');
+    const searchPhone = phoneQuery || (!name ? q.replace(/\D/g, '') : '');
+    const hasBoth = !!name && !!phoneQuery;
+    const base = `SELECT c.*, COALESCE((SELECT SUM(remaining) FROM repairs_v r WHERE r.client_id = c.id AND r.status = 'livree'),0) AS debt,
               (SELECT COUNT(*) FROM repairs r WHERE r.client_id = c.id) AS repairs
-       FROM clients c WHERE c.deleted_at IS NULL AND (c.name LIKE ?1 ESCAPE '\\' OR (?2 <> '' AND c.phone LIKE ?3))
-       ORDER BY c.updated_at DESC LIMIT 100`,
-    ).bind(like(q), digits, `%${digits}%`).all();
+       FROM clients c WHERE c.deleted_at IS NULL`;
+    const stmt = hasBoth
+      ? c.env.DB.prepare(base + ` AND c.name LIKE ?1 ESCAPE '\\' AND c.phone LIKE ?2 ORDER BY c.updated_at DESC LIMIT 100`)
+          .bind(like(name), `%${phoneQuery}%`)
+      : searchName || searchPhone
+        ? c.env.DB.prepare(base + ` AND ((?1 <> '' AND c.name LIKE ?2 ESCAPE '\\') OR (?3 <> '' AND c.phone LIKE ?4)) ORDER BY c.updated_at DESC LIMIT 100`)
+            .bind(searchName ? like(searchName) : '', like(searchName), searchPhone, `%${searchPhone}%`)
+        : c.env.DB.prepare(base + ` ORDER BY c.updated_at DESC LIMIT 100`);
+    const { results } = await stmt.all();
     return c.json(results);
   })
   .post('/clients', async (c) => {
@@ -173,8 +182,17 @@ export const shop = new Hono<{ Bindings: Env }>()
     let clientId: string;
     if (b.client && typeof b.client === 'object') {
       const nc = b.client as Record<string, unknown>;
-      clientId = uuid(nc);
-      stmts.push(...insertClient(db, clientId, required(nc, 'name', 'Nom', 120), phone(nc), null));
+      const clientName = required(nc, 'name', 'Nom', 120);
+      const clientPhone = phone(nc);
+      const matched = clientPhone
+        ? await db.prepare(`SELECT id FROM clients
+            WHERE deleted_at IS NULL
+              AND lower(trim(name)) = lower(trim(?))
+              AND phone = ?
+            LIMIT 1`).bind(clientName, clientPhone).first<{ id: string }>()
+        : null;
+      clientId = matched?.id ?? uuid(nc);
+      if (!matched) stmts.push(...insertClient(db, clientId, clientName, clientPhone, null));
     } else {
       clientId = uuid(b, 'client_id');
       if (!(await db.prepare('SELECT 1 FROM clients WHERE id = ? AND deleted_at IS NULL').bind(clientId).first())) throw notFound('Client');

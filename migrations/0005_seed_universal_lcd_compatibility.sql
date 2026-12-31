@@ -1,0 +1,68 @@
+-- Seed supplier-listed universal LCD combo compatibility from the two user-provided photos.
+-- These are supplier claims, not physical test confirmations.
+INSERT INTO lcd_references
+  (id, reference, technology, frame_type, connector, resolution, notes, created_at, updated_at)
+VALUES
+  ('lcd-universal-smart7', 'UNIVERSAL COMBO SMART 7', 'Autre', NULL, NULL, NULL,
+   'Universal combo reference transcribed from the user-provided supplier photo. Compatibility status remains claimed until physically tested.',
+   datetime('now'), datetime('now')),
+  ('lcd-universal-smart9', 'UNIVERSAL COMBO SMART 9', 'Autre', NULL, NULL, NULL,
+   'Universal combo reference transcribed from the user-provided supplier photo. Compatibility status remains claimed until physically tested.',
+   datetime('now'), datetime('now'));
+
+INSERT INTO lcd_compatibility
+  (id, lcd_id, brand, model, model_code, status, source_label, source_url, verified_at, created_at)
+VALUES
+  ('lcd7-01','lcd-universal-smart7','Infinix','Smart 7','X6515','claimed','Photo fournisseur – Universal Combo Smart 7',NULL,NULL,datetime('now')),
+  ('lcd7-02','lcd-universal-smart7','Infinix','Smart 7 HD','X6516','claimed','Photo fournisseur – Universal Combo Smart 7',NULL,NULL,datetime('now')),
+  ('lcd7-03','lcd-universal-smart7','Infinix','Smart Plus','X6516','claimed','Photo fournisseur – Universal Combo Smart 7',NULL,NULL,datetime('now')),
+  ('lcd7-04','lcd-universal-smart7','Infinix','HOT 30','X669','claimed','Photo fournisseur – Universal Combo Smart 7',NULL,NULL,datetime('now')),
+  ('lcd7-05','lcd-universal-smart7','Infinix','HOT 30i','X669','claimed','Photo fournisseur – Universal Combo Smart 7',NULL,NULL,datetime('now')),
+  ('lcd7-06','lcd-universal-smart7','Infinix','HOT 30i','X690','claimed','Photo fournisseur – Universal Combo Smart 7',NULL,NULL,datetime('now')),
+  ('lcd7-07','lcd-universal-smart7','Infinix','HOT 30i','X690C','claimed','Photo fournisseur – Universal Combo Smart 7',NULL,NULL,datetime('now')),
+  ('lcd7-08','lcd-universal-smart7','Tecno','Spark Go 2023','BF','claimed','Photo fournisseur – Universal Combo Smart 7',NULL,NULL,datetime('now')),
+  ('lcd7-09','lcd-universal-smart7','Tecno','POP 7 Pro','BF7H','claimed','Photo fournisseur – Universal Combo Smart 7',NULL,NULL,datetime('now')),
+  ('lcd7-10','lcd-universal-smart7','Tecno','POP 8','BG6','claimed','Photo fournisseur – Universal Combo Smart 7',NULL,NULL,datetime('now')),
+  ('lcd7-11','lcd-universal-smart7','Tecno','Spark 10C','KI8B','claimed','Photo fournisseur – Universal Combo Smart 7',NULL,NULL,datetime('now')),
+  ('lcd7-12','lcd-universal-smart7','Tecno','Spark 10C','KI8','claimed','Photo fournisseur – Universal Combo Smart 7',NULL,NULL,datetime('now')),
+  ('lcd7-13','lcd-universal-smart7','Tecno','Spark 10','CK18','claimed','Photo fournisseur – Universal Combo Smart 7',NULL,NULL,datetime('now')),
+  ('lcd7-14','lcd-universal-smart7','Tecno','Spark 5G','B1 KEL','claimed','Photo fournisseur – Universal Combo Smart 7',NULL,NULL,datetime('now')),
+  ('lcd7-15','lcd-universal-smart7','itel','P40','P666','claimed','Photo fournisseur – Universal Combo Smart 7',NULL,NULL,datetime('now')),
+  ('lcd7-16','lcd-universal-smart7','itel','P40','F62LF','claimed','Photo fournisseur – Universal Combo Smart 7',NULL,NULL,datetime('now')),
+  ('lcd7-17','lcd-universal-smart7','itel','A30','P661N','claimed','Photo fournisseur – Universal Combo Smart 7',NULL,NULL,datetime('now')),
+  ('lcd7-18','lcd-universal-smart7','itel','Colour P53G','F661N','claimed','Photo fournisseur – Universal Combo Smart 7',NULL,NULL,datetime('now')),
+  ('lcd7-19','lcd-universal-smart7','itel','Colour Y96A 4G','B612','claimed','Photo fournisseur – Universal Combo Smart 7',NULL,NULL,datetime('now')),
+  ('lcd7-20','lcd-universal-smart7','itel','A55','A663L','claimed','Photo fournisseur – Universal Combo Smart 7',NULL,NULL,datetime('now')),
+  ('lcd7-21','lcd-universal-smart7','itel','A60','A662L','claimed','Photo fournisseur – Universal Combo Smart 7',NULL,NULL,datetime('now')),
+  ('lcd7-22','lcd-universal-smart7','itel','A70','A665L','claimed','Photo fournisseur – Universal Combo Smart 7',NULL,NULL,datetime('now')),
+  ('lcd7-23','lcd-universal-smart7','itel','P55','A666L','claimed','Photo fournisseur – Universal Combo Smart 7',NULL,NULL,datetime('now')),
+  ('lcd7-24','lcd-universal-smart7','itel','A05','A661L','claimed','Photo fournisseur – Universal Combo Smart 7',NULL,NULL,datetime('now')),
+  ('lcd7-25','lcd-universal-smart7','itel','S23','S661L','claimed','Photo fournisseur – Universal Combo Smart 7',NULL,NULL,datetime('now')),
+
+  ('lcd9-01','lcd-universal-smart9','Tecno','POP 9','KL4','claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-02','lcd-universal-smart9','Tecno','POP 9','KL4H','claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-03','lcd-universal-smart9','Tecno','Spark Go 1S','KL4H','claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-04','lcd-universal-smart9','Tecno','Spark Go 1','KL4','claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-05','lcd-universal-smart9','Tecno','Spark Go 1','KL4S','claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-06','lcd-universal-smart9','Tecno','Spark 30C','KL5','claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-07','lcd-universal-smart9','Tecno','Spark 30C','KL5S','claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-08','lcd-universal-smart9','Tecno','Spark 30C NFC','KL5N','claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-09','lcd-universal-smart9','itel','P65','P671L','claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-10','lcd-universal-smart9','itel','P65 NFC','P671LN','claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-11','lcd-universal-smart9','Tecno','POVA 6 Neo 5G','KL8','claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-12','lcd-universal-smart9','Tecno','Spark 30 5G','KL8','claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-13','lcd-universal-smart9','Tecno','Spark 30C 5G','KL8H','claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-14','lcd-universal-smart9','Tecno','Spark 30 5G','KL8S','claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-15','lcd-universal-smart9','Tecno','POP 9 5G','KL8H','claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-16','lcd-universal-smart9','itel','A80','A671LC','claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-17','lcd-universal-smart9','Infinix','HOT 50 5G','X6720','claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-18','lcd-universal-smart9','Infinix','HOT 50 5G','X6720B','claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-19','lcd-universal-smart9','Infinix','HOT 50i','X6531','claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-20','lcd-universal-smart9','Infinix','HOT 50i','X6531B','claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-21','lcd-universal-smart9','Infinix','SMART 9','X6532','claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-22','lcd-universal-smart9','Infinix','SMART 9 HD','X6532C','claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-23','lcd-universal-smart9','itel','Power 70','P673L','claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-24','lcd-universal-smart9','ZTE','Blade V70 Vita / V70 Design',NULL,'claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-25','lcd-universal-smart9','ZTE','Blade V70',NULL,'claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-26','lcd-universal-smart9','ZTE','Axon 70 Lite',NULL,'claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now')),
+  ('lcd9-27','lcd-universal-smart9','ZTE','Nubia Music 2',NULL,'claimed','Photo fournisseur – Universal Combo Smart 9',NULL,NULL,datetime('now'));

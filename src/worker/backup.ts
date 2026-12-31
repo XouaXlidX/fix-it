@@ -3,16 +3,18 @@ import type { Env } from './lib';
 import { now, ApiError } from './lib';
 
 /** Business tables only. Authentication data is never exported or restored. */
-export const TABLES = [
-  'counters',
-  'clients',
-  'repairs',
-  'repair_events',
-  'cash_sessions',
-  'payments',
-  'cash_movements',
-  'audit_logs',
+const CORE_TABLES = [
+  'counters', 'clients', 'repairs', 'repair_events',
+  'cash_sessions', 'payments', 'cash_movements', 'audit_logs',
 ] as const;
+
+const STOCK_TABLES = [
+  'suppliers', 'lcd_references', 'products', 'lcd_compatibility', 'lcd_evidence',
+  'stock_lots', 'stock_movements', 'purchases', 'purchase_items',
+  'sales', 'sale_items', 'stock_returns', 'stock_return_items',
+] as const;
+
+export const TABLES = [...CORE_TABLES, ...STOCK_TABLES] as const;
 
 const MAX_BACKUP_ROWS = 10_000;
 
@@ -41,6 +43,19 @@ const COLUMNS = {
     'amount', 'payment_id', 'label', 'created_at',
   ],
   audit_logs: ['id', 'at', 'action', 'entity', 'entity_id', 'data'],
+  suppliers: ['id', 'name', 'phone', 'email', 'address', 'notes', 'created_at', 'updated_at', 'deleted_at'],
+  lcd_references: ['id', 'reference', 'technology', 'frame_type', 'connector', 'resolution', 'notes', 'created_at', 'updated_at'],
+  products: ['id', 'sku', 'barcode', 'name', 'category', 'description', 'purchase_price', 'sale_price', 'stock_min', 'stock_quantity', 'active', 'created_at', 'updated_at', 'lcd_ref_id'],
+  lcd_compatibility: ['id', 'lcd_id', 'brand', 'model', 'model_code', 'status', 'source_label', 'source_url', 'verified_at', 'created_at'],
+  lcd_evidence: ['id', 'compatibility_id', 'source_label', 'source_url', 'evidence_note', 'checked_at'],
+  stock_lots: ['id', 'product_id', 'supplier_id', 'purchase_price', 'initial_quantity', 'remaining_quantity', 'purchased_at', 'created_at'],
+  stock_movements: ['id', 'product_id', 'lot_id', 'type', 'quantity', 'unit_price', 'reference', 'note', 'created_at'],
+  purchases: ['id', 'ref', 'supplier_id', 'total', 'paid', 'note', 'purchased_at', 'created_at'],
+  purchase_items: ['id', 'purchase_id', 'product_id', 'lot_id', 'quantity', 'unit_price', 'subtotal'],
+  sales: ['id', 'ref', 'client_id', 'total', 'paid', 'payment_method', 'note', 'sold_at', 'created_at'],
+  sale_items: ['id', 'sale_id', 'product_id', 'quantity', 'unit_price', 'unit_cost', 'subtotal'],
+  stock_returns: ['id', 'ref', 'type', 'sale_id', 'supplier_id', 'note', 'created_at'],
+  stock_return_items: ['id', 'return_id', 'product_id', 'quantity', 'unit_price'],
 } as const;
 
 type TableName = keyof typeof COLUMNS;
@@ -48,7 +63,7 @@ type Cell = string | number | null;
 
 type Backup = {
   app: 'fixit-finance';
-  schema: 1;
+  schema: 1 | 2 | 3;
   exported_at: string;
   tables: Record<TableName, unknown>;
 };
@@ -61,7 +76,7 @@ export async function exportAll(env: Env) {
 
   return {
     app: 'fixit-finance',
-    schema: 1,
+    schema: 3,
     exported_at: now(),
     tables: Object.fromEntries(
       TABLES.map((t, i) => [t, res[i]!.results]),
@@ -77,7 +92,7 @@ function validateBackup(input: unknown): Backup {
 
   const data = input as Record<string, unknown>;
 
-  if (data.app !== 'fixit-finance' || data.schema !== 1) {
+  if (data.app !== 'fixit-finance' || (data.schema !== 1 && data.schema !== 2 && data.schema !== 3)) {
     throw new ApiError(400, 'backup_version', 'Version de sauvegarde non compatible.');
   }
 
@@ -93,7 +108,9 @@ function validateBackup(input: unknown): Backup {
   const tables = data.tables as Record<string, unknown>;
   let totalRows = 0;
 
-  for (const table of TABLES) {
+  const tablesToValidate = data.schema === 3 ? TABLES : data.schema === 2 ? TABLES.filter((table) => !['lcd_references', 'lcd_compatibility', 'lcd_evidence'].includes(table)) : CORE_TABLES;
+
+  for (const table of tablesToValidate) {
     if (!Array.isArray(tables[table])) {
       throw new ApiError(400, 'backup_invalid', `Données invalides: ${table}`);
     }
@@ -110,7 +127,9 @@ function validateBackup(input: unknown): Backup {
       }
 
       const record = row as Record<string, unknown>;
-      const expected = COLUMNS[table] as readonly string[];
+      const expected = (data.schema === 2 && table === 'products'
+        ? ['id', 'sku', 'barcode', 'name', 'category', 'description', 'purchase_price', 'sale_price', 'stock_min', 'stock_quantity', 'active', 'created_at', 'updated_at']
+        : COLUMNS[table]) as readonly string[];
       const keys = Object.keys(record);
 
       if (
@@ -148,14 +167,15 @@ export async function restoreAll(env: Env, input: unknown) {
 
   // Delete children before parents.
   const deleteOrder: TableName[] = [
-    'cash_movements',
-    'payments',
-    'repair_events',
-    'repairs',
-    'clients',
-    'cash_sessions',
-    'counters',
-    'audit_logs',
+    ...(backup.schema >= 2 ? [
+      ...(backup.schema === 3 ? ['lcd_evidence', 'lcd_compatibility'] as TableName[] : []),
+      'stock_return_items', 'stock_returns', 'sale_items', 'sales',
+      'purchase_items', 'purchases', 'stock_movements', 'stock_lots',
+      'products', ...(backup.schema === 3 ? ['lcd_references'] as TableName[] : []), 'suppliers',
+    ] as TableName[] : []),
+    'cash_movements', 'payments', 'repair_events', 'repairs',
+    ...(backup.schema >= 2 ? ['clients'] as TableName[] : []),
+    'cash_sessions', 'counters', 'audit_logs',
   ];
 
   for (const table of deleteOrder) {
@@ -163,9 +183,15 @@ export async function restoreAll(env: Env, input: unknown) {
   }
 
   // Insert parents before children.
-  for (const table of TABLES) {
-    const columns = COLUMNS[table] as readonly string[];
-    const sql = `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`;
+  const tablesToRestore = backup.schema === 3 ? TABLES : backup.schema === 2 ? TABLES.filter((table) => !['lcd_references', 'lcd_compatibility', 'lcd_evidence'].includes(table)) : CORE_TABLES;
+  for (const table of tablesToRestore) {
+    const columns = (backup.schema === 2 && table === 'products'
+      ? ['id', 'sku', 'barcode', 'name', 'category', 'description', 'purchase_price', 'sale_price', 'stock_min', 'stock_quantity', 'active', 'created_at', 'updated_at']
+      : COLUMNS[table]) as readonly string[];
+    const insert = `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`;
+    const sql = table === 'clients' && backup.schema === 1
+      ? insert + ` ON CONFLICT(id) DO UPDATE SET ${columns.filter((column) => column !== 'id').map((column) => `${column} = excluded.${column}`).join(', ')}`
+      : insert;
 
     for (const row of backup.tables[table] as Record<string, Cell>[]) {
       statements.push(
@@ -179,7 +205,7 @@ export async function restoreAll(env: Env, input: unknown) {
   return {
     restored_at: now(),
     tables: Object.fromEntries(
-      TABLES.map((table) => [table, (backup.tables[table] as unknown[]).length]),
+      tablesToRestore.map((table) => [table, (backup.tables[table] as unknown[]).length]),
     ),
   };
 }

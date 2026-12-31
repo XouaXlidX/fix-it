@@ -1,7 +1,15 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { del, post, put, type Client } from '../api';
 import { date, dt, dtInput, parseDt, tel, today } from '../format';
 import { Dialog, ErrorText, Icon, Money, Select, Text, useDebounced, useLoad, useSave } from '../ui';
+
+function whatsappNumber(value: string): string {
+  const digits = value.replace(/\D/g, '');
+  if (digits.startsWith('00216')) return digits.slice(2);
+  if (digits.startsWith('216')) return digits;
+  if (digits.length === 8) return `216${digits}`;
+  return digits;
+}
 
 type Category =
   | 'accessoires_gsm'
@@ -71,7 +79,7 @@ type Sale = {
   items_count: number;
 };
 
-type StockTab = 'produits' | 'achats' | 'ventes' | 'fournisseurs';
+type StockTab = 'produits' | 'achats' | 'ventes' | 'fournisseurs' | 'lcd';
 
 const CATEGORIES: Record<Category, string> = {
   accessoires_gsm: 'Accessoires GSM',
@@ -85,7 +93,7 @@ const CAT_OPTIONS = Object.entries(CATEGORIES).map(([value, label]) => ({ value,
 
 export function Stock({ initialTab = 'produits' }: { initialTab?: string }) {
   const validTab = (t: string): StockTab =>
-    t === 'achats' || t === 'ventes' || t === 'fournisseurs' ? t : 'produits';
+    t === 'achats' || t === 'ventes' || t === 'fournisseurs' || t === 'lcd' ? t : 'produits';
 
   const [tab, setTab] = useState<StockTab>(validTab(initialTab));
   const [q, setQ] = useState('');
@@ -198,6 +206,7 @@ export function Stock({ initialTab = 'produits' }: { initialTab?: string }) {
             ['achats', 'Achats', purchases.data?.length],
             ['ventes', 'Ventes', sales.data?.length],
             ['fournisseurs', 'Fournisseurs', suppliers.data?.length],
+            ['lcd', 'Catalogue LCD', undefined],
           ] as const).map(([key, label, count]) => (
             <button
               key={key}
@@ -431,6 +440,21 @@ export function Stock({ initialTab = 'produits' }: { initialTab?: string }) {
                       <td class="text-muted">{s.address || '—'}</td>
                       <td class="act-col">
                         <div class="actions" style="justify-content:flex-end">
+                          {s.phone && (
+                            <>
+                              <a class="button outline sm" href={`tel:${s.phone.replace(/[^\d+]/g, '')}`} aria-label={`Appeler ${s.name}`}>
+                                <Icon n="phone" />Appeler
+                              </a>
+                              <a class="button outline sm" href={`https://wa.me/${whatsappNumber(s.phone)}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${s.name}`}>
+                                <Icon n="message-circle" />WhatsApp
+                              </a>
+                            </>
+                          )}
+                          {s.email && (
+                            <a class="button outline sm" href={`mailto:${s.email}`} aria-label={`Contacter ${s.name} par email`}>
+                              <Icon n="mail" />Email
+                            </a>
+                          )}
                           <button
                             type="button"
                             class="subtle icon-btn sm"
@@ -466,6 +490,8 @@ export function Stock({ initialTab = 'produits' }: { initialTab?: string }) {
           )}
         </div>
       )}
+
+      {tab === 'lcd' && <LcdCatalogue />}
 
       {/* MODALS */}
       {modal === 'new-product' && <ProductFormModal onClose={() => setModal(null)} onDone={done} />}
@@ -669,7 +695,19 @@ function ProductFormModal({
     description: product?.description ?? '',
   });
   const save = useSave();
+  const barcodeSearch = useLoad<Product[]>(f.barcode.trim() ? `/stock/products?q=${encodeURIComponent(f.barcode.trim())}` : null);
+  const duplicateBarcode = barcodeSearch.data?.find((item) => item.barcode === f.barcode.trim() && item.id !== product?.id);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [mobileCameraAvailable, setMobileCameraAvailable] = useState(false);
   const set = (k: keyof typeof f) => (v: string) => setF((o) => ({ ...o, [k]: v }));
+
+  useEffect(() => {
+    const media = window.matchMedia('(pointer: coarse) and (max-width: 900px)');
+    const update = () => setMobileCameraAvailable(media.matches);
+    update();
+    media.addEventListener?.('change', update);
+    return () => media.removeEventListener?.('change', update);
+  }, []);
 
   const moneyVal = (label: string, v: string) => {
     const n = v.trim() ? parseDt(v) : 0;
@@ -686,6 +724,7 @@ function ProductFormModal({
       <form onSubmit={(e) => {
         e.preventDefault();
         void save.run(async () => {
+          if (duplicateBarcode) throw new Error(`Ce code-barres est déjà attribué à ${duplicateBarcode.name} (${duplicateBarcode.sku}).`);
           const min = Number(f.stock_min || 0);
           if (!Number.isSafeInteger(min) || min < 0) throw new Error('Stock minimum invalide');
           const payload = {
@@ -722,6 +761,17 @@ function ProductFormModal({
             <Text id="p-sku" label="Code SKU" value={f.sku} on={set('sku')} required max={60} />
           )}
           <Text id="p-barcode" label="Code-barres (facultatif)" value={f.barcode} on={set('barcode')} max={100} />
+          {duplicateBarcode && (
+            <div class="notice" role="status">
+              <span>Ce code-barres appartient déjà à <a href={`#produit-${duplicateBarcode.id}`}>{duplicateBarcode.name}</a> ({duplicateBarcode.sku}).
+              </span>
+            </div>
+          )}
+          {mobileCameraAvailable && (
+            <button type="button" class="outline sm" onClick={() => setScannerOpen(true)}>
+              <Icon n="scan" />Scanner avec le téléphone
+            </button>
+          )}
           <Money id="p-buy" label="Prix d’achat" value={f.purchase_price} on={set('purchase_price')} />
           <Money id="p-sell" label="Prix de vente" value={f.sale_price} on={set('sale_price')} />
           <Text id="p-min" label="Stock minimum d’alerte" type="number" mode="numeric" min={0} value={f.stock_min} on={set('stock_min')} />
@@ -733,6 +783,111 @@ function ProductFormModal({
           <button type="submit" disabled={save.busy}>Enregistrer</button>
         </div>
       </form>
+      {scannerOpen && (
+        <BarcodeScanner
+          onClose={() => setScannerOpen(false)}
+          onDetected={(value) => {
+            set('barcode')(value);
+            setScannerOpen(false);
+          }}
+        />
+      )}
+    </Dialog>
+  );
+}
+
+type BarcodeDetectorResult = { rawValue: string };
+type BarcodeDetectorLike = {
+  detect: (source: HTMLVideoElement) => Promise<BarcodeDetectorResult[]>;
+};
+type BarcodeDetectorConstructor = new (options?: { formats?: string[] }) => BarcodeDetectorLike;
+
+function BarcodeScanner({ onClose, onDetected }: { onClose: () => void; onDetected: (value: string) => void }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const detected = useRef(onDetected);
+  const [message, setMessage] = useState('Préparation de la caméra…');
+
+  detected.current = onDetected;
+
+  useEffect(() => {
+    let stopped = false;
+    let frame = 0;
+    let stream: MediaStream | null = null;
+
+    const start = async () => {
+      const Detector = (window as Window & { BarcodeDetector?: BarcodeDetectorConstructor }).BarcodeDetector;
+      if (!Detector) {
+        setMessage('Le scan caméra n’est pas pris en charge par ce navigateur. Saisissez le code-barres manuellement.');
+        return;
+      }
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setMessage('Caméra indisponible. Ouvrez Fix’it en HTTPS ou saisissez le code manuellement.');
+        return;
+      }
+
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: { facingMode: { ideal: 'environment' } },
+        });
+        if (stopped) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        const element = video.current;
+        if (!element) throw new Error('Caméra introuvable');
+        element.srcObject = stream;
+        await element.play();
+        const detector = new Detector({
+          formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code', 'itf'],
+        });
+        setMessage('Placez le code-barres dans le cadre.');
+        const scan = async () => {
+          if (stopped) return;
+          try {
+            if (element.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+              const results = await detector.detect(element);
+              const value = results.find((item) => item.rawValue.trim())?.rawValue.trim();
+              if (value) {
+                detected.current(value);
+                return;
+              }
+            }
+          } catch {
+            setMessage('Lecture impossible. Ajustez la position du produit ou saisissez le code manuellement.');
+          }
+          if (!stopped) frame = requestAnimationFrame(() => { void scan(); });
+        };
+        frame = requestAnimationFrame(() => { void scan(); });
+      } catch {
+        setMessage('Accès caméra refusé ou indisponible. Autorisez la caméra ou saisissez le code manuellement.');
+      }
+    };
+
+    void start();
+    return () => {
+      stopped = true;
+      if (frame) cancelAnimationFrame(frame);
+      stream?.getTracks().forEach((track) => track.stop());
+      if (video.current) video.current.srcObject = null;
+    };
+  }, []);
+
+  return (
+    <Dialog title="Scanner un code-barres" description="Utilisez la caméra arrière de votre téléphone." onClose={onClose}>
+      <div class="stack">
+        <video
+          ref={video}
+          autoplay
+          muted
+          playsInline
+          style="display:block;width:100%;max-height:55vh;object-fit:contain;background:#111;border-radius:12px"
+        />
+        <p class="text-muted" role="status">{message}</p>
+        <div class="modal-footer">
+          <button type="button" class="outline" onClick={onClose}>Fermer le scanner</button>
+        </div>
+      </div>
     </Dialog>
   );
 }
@@ -1127,5 +1282,92 @@ function DeleteSupplierModal({
         </button>
       </div>
     </Dialog>
+  );
+}
+
+
+type LcdReference = {
+  id: string;
+  reference: string;
+  technology: string;
+  frame_type: string | null;
+  connector: string | null;
+  resolution: string | null;
+  notes: string | null;
+  compatibility_count: number;
+  linked_products: number;
+};
+
+function LcdCatalogue() {
+  const refs = useLoad<LcdReference[]>('/stock/lcd/references');
+  const [reference, setReference] = useState('');
+  const [technology, setTechnology] = useState('Incell');
+  const [brand, setBrand] = useState('Infinix');
+  const [model, setModel] = useState('');
+  const [modelCode, setModelCode] = useState('');
+  const [status, setStatus] = useState('needs_check');
+  const [source, setSource] = useState('');
+  const [sourceUrl, setSourceUrl] = useState('');
+  const [evidence, setEvidence] = useState('');
+  const [selected, setSelected] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const createReference = async (event: Event) => {
+    event.preventDefault();
+    setBusy(true); setError('');
+    try {
+      await post('/stock/lcd/references', { reference, technology });
+      setReference('');
+      await refs.reload();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Erreur'); }
+    finally { setBusy(false); }
+  };
+
+  const createCompatibility = async (event: Event) => {
+    event.preventDefault();
+    if (!selected) { setError('Choisissez une référence LCD.'); return; }
+    setBusy(true); setError('');
+    try {
+      await post('/stock/lcd/compatibility', {
+        lcd_id: selected, brand, model, model_code: modelCode,
+        status, source_label: source, source_url: sourceUrl, evidence_note: evidence,
+      });
+      setModel(''); setModelCode(''); setSource(''); setSourceUrl(''); setEvidence('');
+      await refs.reload();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Erreur'); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <div class="stack">
+      <div class="card">
+        <div class="card-head"><div><h2>Références LCD</h2><p>Créez les références techniques sans inventer de compatibilité.</p></div></div>
+        <form class="form-grid" onSubmit={createReference}>
+          <label>Référence<input required value={reference} onInput={e => setReference(e.currentTarget.value)} placeholder="Ex. REF-SMART7-IN" /></label>
+          <label>Technologie<select value={technology} onChange={e => setTechnology(e.currentTarget.value)}>{['Original','Incell','TFT','GX','JK','Autre'].map(x => <option value={x}>{x}</option>)}</select></label>
+          <div class="actions"><button type="submit" disabled={busy || !reference.trim()}><Icon n="plus" />Ajouter référence</button></div>
+        </form>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h2>Compatibilité appareil</h2><p>Une preuve détaillée est obligatoire pour le statut vérifié.</p></div></div>
+        <form class="form-grid" onSubmit={createCompatibility}>
+          <label>Référence LCD<select required value={selected} onChange={e => setSelected(e.currentTarget.value)}><option value="">Choisir…</option>{(refs.data ?? []).map(r => <option value={r.id}>{r.reference} · {r.technology}</option>)}</select></label>
+          <label>Marque<input required value={brand} onInput={e => setBrand(e.currentTarget.value)} /></label>
+          <label>Modèle<input required value={model} onInput={e => setModel(e.currentTarget.value)} placeholder="Smart 7" /></label>
+          <label>Code modèle<input value={modelCode} onInput={e => setModelCode(e.currentTarget.value)} placeholder="X6515" /></label>
+          <label>Statut<select value={status} onChange={e => setStatus(e.currentTarget.value)}><option value="needs_check">À vérifier</option><option value="claimed">Déclaré fournisseur</option><option value="verified">Vérifié (preuve obligatoire)</option></select></label>
+          <label>Source<input required value={source} onInput={e => setSource(e.currentTarget.value)} placeholder="Fournisseur / fiche technique" /></label>
+          <label>Lien source<input value={sourceUrl} onInput={e => setSourceUrl(e.currentTarget.value)} /></label>
+          <label class="full">Preuve / détails de vérification<textarea value={evidence} onInput={e => setEvidence(e.currentTarget.value)} placeholder="Référence de nappe, connecteur, test ou documentation…" /></label>
+          <div class="actions"><button type="submit" disabled={busy || !selected || !model.trim() || !source.trim()}><Icon n="plus" />Enregistrer compatibilité</button></div>
+        </form>
+        <ErrorText>{error || refs.error}</ErrorText>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Références enregistrées</h2></div>
+        {refs.data?.length ? <div class="table-wrap"><table class="data-table"><thead><tr><th>Référence</th><th>Technologie</th><th>Compatibilités</th><th>Produits liés</th></tr></thead><tbody>{refs.data.map(r => <tr key={r.id}><td><b>{r.reference}</b></td><td>{r.technology}</td><td>{r.compatibility_count}</td><td>{r.linked_products}</td></tr>)}</tbody></table></div> : <div class="empty-state"><p>Aucune référence LCD enregistrée.</p></div>}
+      </div>
+    </div>
   );
 }
