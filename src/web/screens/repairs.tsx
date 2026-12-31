@@ -169,10 +169,12 @@ export function NewRepairModal({
     return n;
   });
 
-  const lookup = useDebounced(
-    client ? '' : f.phone.replace(/\D/g, '').length >= 4 ? f.phone : f.name.trim().length >= 2 ? f.name : '',
-  );
-  const { data: found } = useLoad<Client[]>(lookup ? `/clients?q=${encodeURIComponent(lookup)}` : null);
+  const lookupName = useDebounced(client ? '' : f.name.trim().length >= 2 ? f.name.trim() : '');
+  const lookupPhone = useDebounced(client ? '' : f.phone.replace(/\D/g, '').length >= 4 ? f.phone.replace(/\D/g, '') : '');
+  const lookupPath = lookupName || lookupPhone
+    ? `/clients?name=${encodeURIComponent(lookupName)}&phone=${encodeURIComponent(lookupPhone)}`
+    : null;
+  const { data: found } = useLoad<Client[]>(lookupPath);
   const { data: cash } = useLoad<{ session: CashSession | null }>('/cash');
 
   const cents = (label: string, v: string) => {
@@ -228,7 +230,7 @@ export function NewRepairModal({
               <>
                 <Text id="phone" label="Téléphone" type="tel" mode="tel" value={f.phone} on={set('phone')} placeholder="ex: 20 123 456" />
                 <Text id="name" label="Nom du client" value={f.name} on={set('name')} required max={120} placeholder="Nom complet" />
-                {lookup && !!found?.length && (
+                {(lookupName || lookupPhone) && !!found?.length && (
                   <ul class="suggest wide">
                     {found.slice(0, 4).map((c) => (
                       <li key={c.id}>
