@@ -261,11 +261,19 @@ describe('backup', () => {
     expect(JSON.stringify(r.body)).not.toMatch(/password_hash|token_hash|auth_salt/);
   });
   it('keeps stock intact when importing a legacy schema 1 backup', async () => {
-    await post('/repairs', repairInput());
-    await post('/stock/suppliers', { name: 'Fournisseur legacy', phone: '20111222' });
-    await post('/stock/products', {
+    const repair = await post('/repairs', repairInput());
+    const supplier = await post('/stock/suppliers', { name: 'Fournisseur legacy', phone: '20111222' });
+    const product = await post('/stock/products', {
       name: 'LCD conservé', category: 'pieces_gsm', barcode: 'LCD-LEGACY-01',
       purchase_price: 30000, sale_price: 50000, stock_min: 1, sku_mode: 'auto',
+    });
+    await post('/stock/purchases', {
+      supplier_id: supplier.body.id, paid: 0,
+      items: [{ product_id: product.body.id, quantity: 1, unit_price: 30000 }],
+    });
+    await post('/stock/sales', {
+      client_id: repair.body.client_id, paid: 0,
+      items: [{ product_id: product.body.id, quantity: 1, unit_price: 50000 }],
     });
     const current = (await get('/backup')).body;
     const core = ['counters', 'clients', 'repairs', 'repair_events', 'cash_sessions', 'payments', 'cash_movements', 'audit_logs'];
@@ -279,6 +287,7 @@ describe('backup', () => {
     expect(restored.status).toBe(200);
     expect((await get('/stock/products')).body).toHaveLength(1);
     expect((await get('/stock/suppliers')).body).toHaveLength(1);
+    expect((await get('/stock/sales')).body).toHaveLength(1);
     expect((await get('/clients')).body).toHaveLength(1);
   });
   it('restores into an empty database exactly', async () => {
