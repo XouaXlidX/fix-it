@@ -250,6 +250,41 @@ describe('stock barcode', () => {
   });
 });
 
+
+  it('returns only verified LCD compatibility matches with linked stock data', async () => {
+    const product = await post('/stock/products', {
+      name: 'LCD test Smart 7', category: 'pieces_gsm', purchase_price: 50000,
+      sale_price: 75000, stock_min: 1, sku_mode: 'auto',
+    });
+    const lcdId = id();
+    const compatId = id();
+    const stamp = new Date().toISOString();
+    await db.prepare(`
+      INSERT INTO lcd_references (id, reference, technology, created_at, updated_at)
+      VALUES (?, ?, 'Incell', ?, ?)
+    `).bind(lcdId, 'TEST-SMART7-IN', stamp, stamp).run();
+    await db.prepare('UPDATE products SET lcd_ref_id = ? WHERE id = ?').bind(lcdId, product.body.id).run();
+    await db.prepare(`
+      INSERT INTO lcd_compatibility
+        (id, lcd_id, brand, model, model_code, status, source_label, source_url, verified_at, created_at)
+      VALUES (?, ?, 'Infinix', 'Smart 7', 'X6515', 'verified', 'Test source', NULL, ?, ?)
+    `).bind(compatId, lcdId, stamp, stamp).run();
+    await db.prepare(`
+      INSERT INTO lcd_compatibility
+        (id, lcd_id, brand, model, model_code, status, source_label, source_url, verified_at, created_at)
+      VALUES (?, ?, 'Infinix', 'Smart 7 Plus', NULL, 'claimed', 'Unverified supplier claim', NULL, NULL, ?)
+    `).bind(id(), lcdId, stamp).run();
+
+    const result = await get('/stock/lcd/search?q=Smart%207');
+    expect(result.status).toBe(200);
+    expect(result.body).toHaveLength(1);
+    expect(result.body[0]).toMatchObject({
+      reference: 'TEST-SMART7-IN', brand: 'Infinix', model: 'Smart 7',
+      model_code: 'X6515', product_id: product.body.id,
+      product_name: 'LCD test Smart 7', purchase_price: 50000, sale_price: 75000,
+    });
+  });
+
 describe('backup', () => {
   it('nightly export needs its token and never contains secrets', async () => {
     await post('/repairs', repairInput());
@@ -301,7 +336,7 @@ describe('backup', () => {
     });
     expect(product.status).toBe(201);
     const before = (await get('/backup')).body;
-    expect(before.schema).toBe(2);
+    expect(before.schema).toBe(3);
     expect(before.tables.suppliers).toHaveLength(1);
     expect(before.tables.products).toHaveLength(1);
     await resetDb();
