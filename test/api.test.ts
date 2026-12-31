@@ -171,6 +171,12 @@ describe('repairs and payments', () => {
     for (const q of ['20 000 001', 'test', 'samsung a14']) expect((await get(`/repairs?q=${encodeURIComponent(q)}`)).body).toHaveLength(1);
     for (const q of ['%', "' OR 1=1 --"]) expect((await get(`/repairs?q=${encodeURIComponent(q)}`)).body).toHaveLength(0);
   });
+  it('matches an existing repair client by both name and phone', async () => {
+    await post('/repairs', repairInput());
+    expect((await get('/clients?name=Test%20Client&phone=20000001')).body).toHaveLength(1);
+    expect((await get('/clients?name=Test%20Client&phone=20000002')).body).toHaveLength(0);
+    expect((await get('/clients?name=Other%20Client&phone=20000001')).body).toHaveLength(0);
+  });
   it('rejects bad input', async () => {
     for (const over of [{ total: -1 }, { total: 1.5 }, { brand: ' ' }, { id: 'x' }, { promised_at: '2026-13-40' }]) {
       expect((await post('/repairs', repairInput(over))).status).toBe(400);
