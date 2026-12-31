@@ -6,18 +6,22 @@ import { pathToFileURL } from 'node:url';
 
 const CORE_TABLES = ['counters', 'clients', 'repairs', 'repair_events', 'cash_sessions', 'payments', 'cash_movements', 'audit_logs'];
 const STOCK_TABLES = ['suppliers', 'products', 'stock_lots', 'stock_movements', 'purchases', 'purchase_items', 'sales', 'sale_items', 'stock_returns', 'stock_return_items'];
-const quote = (v: unknown) => (v === null ? 'NULL' : typeof v === 'number' ? String(v) : `'${String(v).replaceAll("'", "''")}'`);
+const quote = (v: unknown) => (v === null ? 'NULL' : typeof v === 'number' ? String(v) : "'" + String(v).replaceAll("'", "''") + "'");
 const ident = (s: string) => {
-  if (!/^[a-z_]+$/.test(s)) throw new Error(`Colonne invalide: ${s}`);
+  if (!/^[a-z_]+$/.test(s)) throw new Error('Colonne invalide: ' + s);
   return s;
 };
 
 export function toSql(backup: { app?: string; schema?: number; tables: Record<string, Record<string, unknown>[]> }): string[] {
-  if (backup?.app !== 'fixit-finance' || backup.schema !== 1) throw new Error('Ce fichier n\'est pas une sauvegarde Fix\'it Finance');
-  return TABLES.flatMap((t) =>
+  if (backup?.app !== 'fixit-finance' || (backup.schema !== 1 && backup.schema !== 2)) {
+    throw new Error("Ce fichier n'est pas une sauvegarde Fix'it Finance");
+  }
+  const tables = backup.schema === 2 ? [...CORE_TABLES, ...STOCK_TABLES] : CORE_TABLES;
+  return tables.flatMap((t) =>
     (backup.tables[t] ?? []).map((row) => {
       const cols = Object.keys(row);
-      return `INSERT INTO ${t} (${cols.map(ident).join(', ')}) VALUES (${cols.map((c) => quote(row[c])).join(', ')});`;
+      return 'INSERT INTO ' + t + ' (' + cols.map(ident).join(', ') + ') VALUES (' +
+        cols.map((c) => quote(row[c])).join(', ') + ');';
     }),
   );
 }
